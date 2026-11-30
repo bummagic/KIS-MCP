@@ -33,6 +33,7 @@ import { getIndex, getIndexChart } from "../tools/marketIndex.js";
 import { getFx, getFxChart } from "../tools/fx.js";
 import { getCommodity, getCommodityChart } from "../tools/commodity.js";
 import { getDomesticFutures } from "../tools/domesticFutures.js";
+import { getBoardBrief } from "../tools/boardBrief.js";
 import { getOverseasStockChart } from "../tools/overseasStock.js";
 import { getOverseasStockInfo } from "../tools/overseasStockInfo.js";
 import { getOverseasStockQuote } from "../tools/overseasStockQuote.js";
@@ -547,6 +548,19 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace): v
     async (args) => {
       try {
         return jsonContent(await getFxChart(client, args));
+      } catch (err) {
+        return errorContent(err);
+      }
+    },
+  );
+
+  server.tool(
+    "get_board_brief",
+    "시황판(stocking-board.pages.dev)의 아침 요약 글(1분 시황 보고, 한 줄 요약, 주요 종목 등락, 일정, CNN 공포·탐욕 지수, 원자재 저장값)을 JSON으로 조회한다. 조회 전용.",
+    {},
+    async () => {
+      try {
+        return jsonContent(await getBoardBrief());
       } catch (err) {
         return errorContent(err);
       }
