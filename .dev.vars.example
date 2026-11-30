@@ -4,3 +4,6 @@
 
 KIS_APP_KEY="your-kis-app-key-here"
 KIS_APP_SECRET="your-kis-app-secret-here"
+
+# Optional: CNN Fear & Greed relay key (oanor.com). Production: wrangler secret put OANOR_KEY
+OANOR_KEY=""

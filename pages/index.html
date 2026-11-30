@@ -429,6 +429,7 @@ for(const [nm,sym] of IDX)mcp.watchTool(SRV,"get_index",{symbol:sym},ev=>onIdx(n
 mcp.watchTool(SRV,"get_fx",{pair:"USDKRW"},onFx,{refetchInterval:60000});
 for(const r of CAPS.kr)mcp.watchTool(SRV,"get_quote",{symbol:r[1],instrumentType:"stock"},ev=>onCap(r[1],ev),{refetchInterval:60000});
 for(const r of CAPS.us)mcp.watchTool(SRV,"get_overseas_stock_quote",{market:"NAS",symbol:r[1]},ev=>onCap(r[1],ev),{refetchInterval:60000});
+mcp.watchTool(SRV,"get_fear_greed_cnn",{},ev=>{if(ev.type==="error")return;const p=ev.result&&ev.result.payload;if(!p||typeof p.score!=="number")return;const u=p.updated?new Date(Date.parse(p.updated)+9*36e5).toISOString().slice(5,16).replace("-","/").replace("T"," "):"";CNN.v=Math.round(p.score);CNN.asof="CNN 발표치 "+(u?u+" KST 갱신":"")+(typeof p.previousClose==="number"?" · 전일 "+Math.round(p.previousClose):"")+(typeof p.week1==="number"?" · 1주 전 "+Math.round(p.week1):"");rerender()},{refetchInterval:1800000});
 mcp.watchTool(SRV,"get_fear_greed_calc",{},ev=>{if(ev.type==="error")return;const p=ev.result&&ev.result.payload;if(!p||typeof p.score!=="number")return;CNN.calc=p;rerender()},{refetchInterval:600000});
 SPK.mcp=mcp;for(const k of Object.keys(COM))mcp.watchTool(SRV,"get_commodity_chart",{symbol:comSym(k),period:"3M"},ev=>onCom(k,ev),{refetchInterval:60000});
 mcp.watchTool(SRV,"get_fx",{pair:"JPYKRW"},onJpy,{refetchInterval:120000});

@@ -22,6 +22,8 @@ export interface Env {
   MCP_OBJECT: DurableObjectNamespace;
   /** M6: optional bearer token for /sse and /mcp. 비어있으면 인증 우회 (하위 호환). */
   MCP_AUTH_TOKEN?: string;
+  OANOR_KEY?: string;
+  OANOR_TTL_SEC?: string;
 }
 
 export default {

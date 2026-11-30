@@ -35,12 +35,17 @@ import { getCommodity, getCommodityChart } from "../tools/commodity.js";
 import { getDomesticFutures } from "../tools/domesticFutures.js";
 import { getBoardBrief } from "../tools/boardBrief.js";
 import { getFearGreedCalc, getFearGreedRaw } from "../tools/fearGreedCalc.js";
+import { getFearGreedCnn } from "../tools/fearGreedCnn.js";
 import { getOverseasStockChart } from "../tools/overseasStock.js";
 import { getOverseasStockInfo } from "../tools/overseasStockInfo.js";
 import { getOverseasStockQuote } from "../tools/overseasStockQuote.js";
 import { findSymbol } from "../tools/findSymbol.js";
 
-export interface KisEnv extends KisAuthEnv {}
+export interface KisEnv extends KisAuthEnv {
+  /** CNN 공포·탐욕 발표치 중계(oanor) 키. 비밀값으로만 주입. */
+  OANOR_KEY?: string;
+  OANOR_TTL_SEC?: string;
+}
 
 const SERVER_INSTRUCTIONS = `한국투자증권(KIS) OpenAPI 기반 조회 전용 MCP. 한국 주식·ETF·ETN 시장 데이터 분석 전용.
 
@@ -109,7 +114,7 @@ export class KisMcpAgent extends McpAgent<KisEnv> {
 
   async init(): Promise<void> {
     const client = new KisClient(this.env);
-    registerTools(this.server, client, this.env.KIS_TOKENS);
+    registerTools(this.server, client, this.env.KIS_TOKENS, this.env);
     registerPrompts(this.server);
   }
 }
@@ -125,7 +130,7 @@ const SYMBOL_SCHEMA = z
 
 const JSON_OBJECT_OUTPUT_SCHEMA = z.object({}).passthrough();
 
-function registerTools(server: McpServer, client: KisClient, kv: KVNamespace): void {
+function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, env?: KisEnv): void {
   server.tool(
     "ping",
     "서버 상태, KIS 토큰 발급 가능성, KV 연결 상태를 점검합니다. 시크릿은 절대 노출하지 않음. 디버깅·MCP 연결 검증용.",
@@ -569,6 +574,19 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace): v
       try {
         if (args.raw) return jsonContent(await getFearGreedRaw(client));
         return jsonContent(await getFearGreedCalc(client, kv));
+      } catch (err) {
+        return errorContent(err);
+      }
+    },
+  );
+
+  server.tool(
+    "get_fear_greed_cnn",
+    "CNN 공포·탐욕 지수 발표치(0~100)와 전일 마감·1주·1개월·1년 전 값을 조회한다. oanor 중계 API 사용, 1시간 캐시. 키(OANOR_KEY)가 없으면 오류를 돌려준다. 조회 전용.",
+    {},
+    async () => {
+      try {
+        return jsonContent(await getFearGreedCnn(kv, env?.OANOR_KEY, env?.OANOR_TTL_SEC));
       } catch (err) {
         return errorContent(err);
       }
