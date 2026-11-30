@@ -251,6 +251,11 @@ export const KIS = {
     path: "/uapi/domestic-futureoption/v1/quotations/inquire-price",
     trIdReal: "FHMIF10000000",
   },
+  /** 선물옵션 분봉조회 (F 주간 / CM 야간). 야간은 자정 이후를 +24시간으로 표기 */
+  domesticFuturesMinute: {
+    path: "/uapi/domestic-futureoption/v1/quotations/inquire-time-fuopchartprice",
+    trIdReal: "FHKIF03020200",
+  },
 } as const;
 
 export type KisEndpoint = (typeof KIS)[keyof typeof KIS];
