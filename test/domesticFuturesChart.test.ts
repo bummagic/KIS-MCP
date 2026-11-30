@@ -30,3 +30,12 @@ describe("domesticFuturesChart", () => {
     expect(out[1]).toMatchObject({ open: 402, close: 403 });
   });
 });
+
+import { startCursor } from "../src/tools/domesticFuturesChart.js";
+describe("startCursor", () => {
+  it("야간 자정 이후는 전날 + 24시간", () => {
+    expect(startCursor("night", new Date("2026-11-30T17:29:10Z"))).toEqual({ date: "20261130", hour: "262910" });
+    expect(startCursor("night", new Date("2026-11-30T10:00:00Z"))).toEqual({ date: "20261130", hour: "190000" });
+    expect(startCursor("night", new Date("2026-12-01T03:00:00Z"))).toEqual({ date: "20261130", hour: "300000" });
+  });
+});

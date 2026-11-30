@@ -123,6 +123,21 @@ export function aggregate(bars: Bar1[], n: number): FuturesBar[] {
   }
 }
 
+/** 첫 조회 기준(영업일자, 시각). 야간 자정 이후는 전날 날짜 + 24시간 표기 */
+export function startCursor(session: "day" | "night", now = new Date()): { date: string; hour: string } {
+  const k = new Date(now.getTime() + 9 * 3600 * 1000);
+  const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const h = k.getUTCHours();
+  const mmss = String(k.getUTCMinutes()).padStart(2, "0") + String(k.getUTCSeconds()).padStart(2, "0");
+  if (session === "night") {
+    if (h < 6) return { date: ymd(new Date(k.getTime() - 86400000)), hour: String(h + 24) + mmss };
+    if (h < 18) return { date: ymd(new Date(k.getTime() - 86400000)), hour: "300000" };
+    return { date: ymd(k), hour: String(h).padStart(2, "0") + mmss };
+  }
+  if (h < 8) return { date: ymd(new Date(k.getTime() - 86400000)), hour: "160000" };
+  return { date: ymd(k), hour: h >= 16 ? "160000" : String(h).padStart(2, "0") + mmss };
+}
+
 export async function getDomesticFuturesChart(
   client: KisClient,
   input: GetDomesticFuturesChartInput = {},
@@ -136,8 +151,7 @@ export async function getDomesticFuturesChart(
 
   const seen = new Map<string, Bar1>();
   let sessionDate = "";
-  let date = "";
-  let hour = "";
+  let { date, hour } = startCursor(q.session);
   let pages = 0;
   const notes: string[] = [];
 
