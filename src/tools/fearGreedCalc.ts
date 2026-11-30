@@ -187,13 +187,34 @@ function ymd(d: Date): string {
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
-export async function getFearGreedCalc(client: KisClient, kv: KVNamespace): Promise<FearGreedCalc> {
-  try {
-    const hit = await kv.get(KV_KEY, "json");
-    if (hit) return hit as FearGreedCalc;
-  } catch {
-    /* 캐시 실패는 무시 */
-  }
+export interface FgRaw {
+  dates: string[];
+  spy: number[];
+  ief: (number | null)[];
+  hyg: (number | null)[];
+  lqd: (number | null)[];
+  rsp: (number | null)[];
+  vix: (number | null)[];
+}
+
+/** 보정(캘리브레이션)용 원자료: SPY 거래일 기준으로 맞춘 종가 */
+export async function getFearGreedRaw(client: KisClient): Promise<FgRaw> {
+  const d = await fetchInputs(client);
+  const spyPts = d.spy.filter((p) => p.close > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const dates = spyPts.map((p) => p.date.slice(0, 10));
+  const r4 = (v: number | null) => (v == null ? null : Math.round(v * 10000) / 10000);
+  return {
+    dates,
+    spy: spyPts.map((p) => Math.round(p.close * 10000) / 10000),
+    ief: alignTo(dates, d.ief).map(r4),
+    hyg: alignTo(dates, d.hyg).map(r4),
+    lqd: alignTo(dates, d.lqd).map(r4),
+    rsp: alignTo(dates, d.rsp).map(r4),
+    vix: alignTo(dates, d.vix).map(r4),
+  };
+}
+
+async function fetchInputs(client: KisClient): Promise<FgInput> {
   const end = new Date(Date.now() + 9 * 3600 * 1000);
   const start = new Date(end.getTime() - 760 * 86400 * 1000);
   const rng = { startDate: ymd(start), endDate: ymd(end), maxPoints: 2000 };
@@ -207,8 +228,19 @@ export async function getFearGreedCalc(client: KisClient, kv: KVNamespace): Prom
     chart("AMS", "RSP"),
     getIndexChart(client, { symbol: "VIX", period: "6M" }),
   ]);
+  return { spy, ief, hyg, lqd, rsp, vix: vixRes.points as ChartPoint[] };
+}
+
+export async function getFearGreedCalc(client: KisClient, kv: KVNamespace): Promise<FearGreedCalc> {
+  try {
+    const hit = await kv.get(KV_KEY, "json");
+    if (hit) return hit as FearGreedCalc;
+  } catch {
+    /* 캐시 실패는 무시 */
+  }
+  const inputs = await fetchInputs(client);
   const out: FearGreedCalc = {
-    ...computeFearGreed({ spy, ief, hyg, lqd, rsp, vix: vixRes.points as ChartPoint[] }),
+    ...computeFearGreed(inputs),
     computedAt: new Date().toISOString(),
   };
   try {

@@ -34,7 +34,7 @@ import { getFx, getFxChart } from "../tools/fx.js";
 import { getCommodity, getCommodityChart } from "../tools/commodity.js";
 import { getDomesticFutures } from "../tools/domesticFutures.js";
 import { getBoardBrief } from "../tools/boardBrief.js";
-import { getFearGreedCalc } from "../tools/fearGreedCalc.js";
+import { getFearGreedCalc, getFearGreedRaw } from "../tools/fearGreedCalc.js";
 import { getOverseasStockChart } from "../tools/overseasStock.js";
 import { getOverseasStockInfo } from "../tools/overseasStockInfo.js";
 import { getOverseasStockQuote } from "../tools/overseasStockQuote.js";
@@ -562,9 +562,12 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace): v
       "7개 지표 중 5개 사용: 시장 모멘텀(SPY/125일선), 변동성(VIX/50일선), 안전자산 수요(SPY-IEF 20일), 정크본드 수요(HYG-LQD 20일, 대리), 주가 폭(RSP/SPY 20일, 대리).",
       "제외: 52주 신고가·신저가 수, 풋·콜 비율. 10분 캐시. 조회 전용.",
     ].join(" "),
-    {},
-    async () => {
+    {
+      raw: z.boolean().optional().describe("true면 계산 대신 보정용 원자료(SPY 거래일 기준 SPY·IEF·HYG·LQD·RSP·VIX 종가 약 2년)를 돌려준다"),
+    },
+    async (args) => {
       try {
+        if (args.raw) return jsonContent(await getFearGreedRaw(client));
         return jsonContent(await getFearGreedCalc(client, kv));
       } catch (err) {
         return errorContent(err);
