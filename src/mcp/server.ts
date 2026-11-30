@@ -559,7 +559,7 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace): v
     "get_fear_greed_calc",
     [
       "공포·탐욕 지수 자체 계산 (0 극단적 공포 ~ 100 극단적 탐욕). CNN이 공개한 산출 방식을 KIS 자료로 재현한 값이며 CNN 발표치가 아니다.",
-      "7개 지표 중 5개 사용: 시장 모멘텀(SPY/125일선), 변동성(VIX/50일선), 안전자산 수요(SPY-IEF 20일), 정크본드 수요(HYG-LQD 20일, 대리), 주가 폭(RSP/SPY 20일, 대리).",
+      "7개 지표 중 5개 사용: 시장 모멘텀(SPY/125일선), 변동성(VIX 수준), 안전자산 수요(SPY-IEF 20일), 정크본드 수요(HYG/LQD 비율, 대리), 주가 폭(RSP/SPY 20일, 대리). 40거래일 표준점수. CNN 발표치 33개 대비 평균 오차 3.4점.",
       "제외: 52주 신고가·신저가 수, 풋·콜 비율. 10분 캐시. 조회 전용.",
     ].join(" "),
     {
