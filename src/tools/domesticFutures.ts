@@ -190,7 +190,9 @@ export async function getDomesticFutures(
       if (!input.code) resolvedCodeMemo.set(memoKey, code);
 
       const raw = res as unknown as { output3?: UnderlyingOutput; output2?: UnderlyingOutput };
-      const u = product === "KOSDAQ150" ? raw.output2 ?? raw.output3 : raw.output3 ?? raw.output2;
+      // 기초지수는 output2/output3 중 이름이 상품과 맞는 쪽만 쓴다 (코스닥150에 코스피 종합이 붙던 문제 방지)
+      const want = product === "KOSDAQ150" ? /코스닥|KOSDAQ/i : /200/;
+      const u = [raw.output3, raw.output2].find((x) => x && want.test(String(x.hts_kor_isnm ?? "")));
       const uVal = u ? parseNum(u.bstp_nmix_prpr) : NaN;
 
       const sign = o.prdy_vrss_sign;
