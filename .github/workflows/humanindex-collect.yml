@@ -15,7 +15,7 @@ on:
       - ".github/workflows/humanindex-collect.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: humanindex-collect
@@ -50,3 +50,18 @@ jobs:
           path: out/
           retention-days: 30
           if-no-files-found: warn
+
+      # 결과 파일을 main이 아닌 태그(humanindex-data)에만 올린다. 브랜치가 아니라서 Pages 배포를 일으키지 않는다.
+      - name: Publish data to tag
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          ls -la
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "humanindex data $(date -u +%F)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:refs/tags/humanindex-data

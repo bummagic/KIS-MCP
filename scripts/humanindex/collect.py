@@ -24,7 +24,7 @@ STATUS = {"mode": MODE, "start": START, "end": END, "ran_at": datetime.utcnow().
 
 def save(df, name):
     path = os.path.join(OUT, name + ".csv.gz")
-    df.to_csv(path, index=False, compression="gzip")
+    df.to_csv(path, index=False, compression="gzip", float_format="%.6g")
     return path
 
 
@@ -298,6 +298,17 @@ def _():
         tds = [re.sub(r"<[^>]+>", "", x).replace(",", "").strip() for x in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, flags=re.S)]
         if len(tds) >= 5 and re.match(r"\d{2,4}[.\-]\d{2}[.\-]\d{2}", tds[0]):
             rows.append(tds[:11])
+    tried = {}
+    for u in ("https://stock.naver.com/api/domestic/market/deposit", "https://stock.naver.com/api/market/stock/kr/deposit",
+              "https://m.stock.naver.com/api/domestic/deposit?page=1&pageSize=20", "https://m.stock.naver.com/api/index/deposit?page=1&pageSize=20",
+              "https://m.stock.naver.com/api/domestic/market/deposit?page=1&pageSize=20", "https://m.stock.naver.com/api/market/deposit?page=1&pageSize=20",
+              "https://api.stock.naver.com/domestic/deposit?page=1&pageSize=20", "https://api.stock.naver.com/market/deposit?page=1&pageSize=20"):
+        try:
+            rr = requests.get(u, headers=UA, timeout=15)
+            tried[u] = [rr.status_code, rr.text[:150] if rr.status_code == 200 and rr.text.lstrip()[:1] in "[{" else ""]
+        except Exception as e:  # noqa: BLE001
+            tried[u] = [type(e).__name__]
+    info["tried"] = tried
     info["html_rows"] = len(rows)
     info["row_head"] = rows[:2]
     if rows:
