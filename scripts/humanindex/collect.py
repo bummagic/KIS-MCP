@@ -48,6 +48,33 @@ def ymd(s):
     return s.replace("-", "")
 
 
+
+# ---------- 0. 접속 점검 (mode=debug) ----------
+if MODE == "debug":
+    urls = [
+        "https://finance.naver.com/sise/entryJongmok.naver?type=KPI200&page=1",
+        "https://finance.naver.com/sise/investorDealTrendDay.naver?bizdate=%s&sosok=01&page=1" % ymd(END),
+        "https://finance.naver.com/sise/sise_deposit.naver?page=1",
+        "https://finance.naver.com/item/frgn.naver?code=005930&page=1",
+        "https://m.stock.naver.com/api/stock/005930/trend?pageSize=10",
+        "https://en.wikipedia.org/wiki/Nasdaq-100",
+        "http://freesis.kofia.or.kr/",
+        "https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201020301",
+        "https://fchart.stock.naver.com/siseJson.nhn?symbol=005930&requestType=1&startTime=20261101&endTime=20261202&timeframe=day",
+    ]
+    for u in urls:
+        try:
+            r = requests.get(u, headers=UA, timeout=20)
+            if "naver.com/sise" in u or "frgn" in u:
+                r.encoding = "euc-kr"
+            t = r.text
+            body = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<style.*?</style>", "", t, flags=re.S))
+            i = max(body.find("<table"), 0)
+            print("DEBUG", r.status_code, len(t), u, "|", body[i:i + 900], flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("DEBUG ERR", u, type(e).__name__, str(e)[:150], flush=True)
+    sys.exit(0)
+
 # ---------- 1. 구성종목 ----------
 K200, NDX = [], []
 
