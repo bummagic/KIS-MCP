@@ -49,99 +49,98 @@ def ymd(s):
 
 
 
-# ---------- 0. 접속 점검 (mode=debug) ----------
-if MODE == "debug":
-    urls = [
-        "https://m.stock.naver.com/api/stock/005930/trend?pageSize=60&bizdate=20160115",
-        "https://m.stock.naver.com/api/stock/005930/trend?pageSize=100&bizdate=20100115",
-        "https://m.stock.naver.com/api/stock/005930/trend?pageSize=10&page=300",
-        "https://m.stock.naver.com/api/index/KOSPI/trend?pageSize=10",
-        "https://m.stock.naver.com/api/index/KOSPI/trend?pageSize=10&bizdate=20160115",
-        "https://finance.naver.com/sise/sise_deposit.naver?page=1",
-        "https://finance.naver.com/sise/sise_deposit.naver?page=2",
-        "https://finance.naver.com/sise/sise_deposit.naver?page=150",
-        "https://finance.naver.com/sise/investorDealTrendDay.naver",
-        "https://stock.naver.com/api/domestic/market/deposit?page=1&pageSize=20",
-        "https://m.stock.naver.com/api/stock/AAPL.O/trend?pageSize=5",
-    ]
-    for u in urls:
-        try:
-            r = requests.get(u, headers=UA, timeout=20)
-            r.encoding = "utf-8"
-            t = r.text
-            body = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", t, flags=re.S))
-            i = max(body.find("날짜"), 0)
-            n = t.count('"bizdate"')
-            dates = re.findall(r'"bizdate":"(\d{8})"', t)
-            print("DEBUG", r.status_code, len(t), u, "| n=", n, dates[:1], dates[-1:], "|", body[i:i + 500], flush=True)
-        except Exception as e:  # noqa: BLE001
-            print("DEBUG ERR", u, type(e).__name__, str(e)[:150], flush=True)
-    try:
-        html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers=UA, timeout=30).text
-        for t in pd.read_html(io.StringIO(html)):
-            print("DEBUG WIKI", len(t), [str(c) for c in t.columns][:8], flush=True)
-    except Exception as e:  # noqa: BLE001
-        print("DEBUG WIKI ERR", e)
-    sys.exit(0)
-
 # ---------- 1. 구성종목 ----------
-K200, NDX = [], []
+K200, NDX, KR_DATES = [], [], []
+from concurrent.futures import ThreadPoolExecutor
+
+
+def getj(url, tries=3):
+    last = None
+    for i in range(tries):
+        try:
+            r = requests.get(url, headers=UA, timeout=20)
+            if r.status_code == 200 and r.text.strip():
+                return r.json()
+            last = f"HTTP {r.status_code}"
+            if r.status_code in (400, 404):
+                return None
+        except Exception as e:  # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+        time.sleep(1 + i)
+    raise RuntimeError(f"{url} -> {last}")
+
+
+def num(x):
+    try:
+        return float(str(x).replace(",", "").replace("+", "").replace("%", ""))
+    except ValueError:
+        return float("nan")
 
 
 @section("kospi200_list")
 def _():
     global K200
-    src, rows = None, []
+    rows, src = [], None
     try:
-        from pykrx import stock
-        codes = list(stock.get_index_portfolio_deposit_file("1028"))
-        if len(codes) >= 150:
-            rows = [(c, stock.get_market_ticker_name(c)) for c in codes]
-            src = "pykrx(KRX)"
+        for p in (1, 2, 3):
+            js = getj(f"https://m.stock.naver.com/api/index/KPI200/enrollStocks?page={p}&pageSize=100")
+            st = (js or {}).get("stocks") or []
+            rows += [(x["itemCode"], x.get("stockName", "")) for x in st]
+            if len(st) < 100:
+                break
+        src = "naver enrollStocks(KPI200)"
     except Exception as e:  # noqa: BLE001
-        print("pykrx list failed:", e)
-    if not rows:
-        seen = {}
-        for p in range(1, 22):
-            r = requests.get(f"https://finance.naver.com/sise/entryJongmok.naver?type=KPI200&page={p}", headers=UA, timeout=20)
-            r.encoding = "euc-kr"
-            for code, name in re.findall(r'code=(\d{6})"[^>]*>([^<]+)</a>', r.text):
-                seen[code] = name.strip()
-            time.sleep(0.2)
-        rows = list(seen.items())
-        src = "naver"
+        print("enrollStocks failed:", e)
+        rows = []
+    if len(rows) < 150:
+        rows = []
+        for p in (1, 2, 3):
+            js = getj(f"https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page={p}&pageSize=100")
+            for x in (js or {}).get("stocks") or []:
+                if x.get("stockEndType", "stock") == "stock" and str(x["itemCode"]).endswith("0"):
+                    rows.append((x["itemCode"], x.get("stockName", "")))
+        rows = rows[:200]
+        src = "naver KOSPI market-cap top 200 (approximation of KOSPI200)"
     if len(rows) < 150:
         raise RuntimeError(f"only {len(rows)} constituents")
-    df = pd.DataFrame(rows, columns=["code", "name"])
+    df = pd.DataFrame(rows, columns=["code", "name"]).drop_duplicates("code")
     save(df, "kospi200_list")
     K200 = df.code.tolist()
-    return {"n": len(df), "source": src}
+    return {"n": len(df), "source": src, "head": df.head(5).values.tolist()}
 
 
 @section("nasdaq100_list")
 def _():
     global NDX
-    html = requests.get("https://en.wikipedia.org/wiki/Nasdaq-100", headers=UA, timeout=30).text
-    tabs = pd.read_html(io.StringIO(html))
-    best = None
-    for t in tabs:
-        cols = [str(c) for c in t.columns]
-        for key in ("Ticker", "Symbol"):
-            if key in cols and 90 <= len(t) <= 110:
-                best = t.rename(columns={key: "ticker"})
+    best, src = None, None
+    for u in ("https://en.wikipedia.org/wiki/Nasdaq-100", "https://en.wikipedia.org/wiki/List_of_Nasdaq-100_companies",
+              "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies", "https://www.slickcharts.com/nasdaq100"):
+        try:
+            r = requests.get(u, headers=UA, timeout=30)
+            if r.status_code != 200:
+                print("list", u, r.status_code)
+                continue
+            for t in pd.read_html(io.StringIO(r.text)):
+                cols = [str(c) for c in t.columns]
+                key = next((c for c in cols if c.split("[")[0].strip() in ("Ticker", "Symbol")), None)
+                if key and 90 <= len(t) <= 115:
+                    namecol = next((c for c in cols if c.split("[")[0].strip() in ("Company", "Security", "Name")), None)
+                    best = pd.DataFrame({"ticker": t[key].astype(str).str.strip(), "name": t[namecol] if namecol else ""})
+                    src = u
+                    break
+        except Exception as e:  # noqa: BLE001
+            print("list", u, "failed:", str(e)[:120])
         if best is not None:
             break
     if best is None:
         raise RuntimeError("constituent table not found")
-    namecol = next((c for c in best.columns if str(c) in ("Company", "Security")), None)
-    df = pd.DataFrame({"ticker": best.ticker.astype(str).str.strip(), "name": best[namecol] if namecol else ""})
-    save(df, "nasdaq100_list")
-    NDX = df.ticker.tolist()
-    return {"n": len(df), "source": "wikipedia"}
+    save(best, "nasdaq100_list")
+    NDX = best.ticker.tolist()
+    return {"n": len(best), "source": src, "head": NDX[:8]}
 
 
 # ---------- 2. 가격 ----------
-def yf_prices(tickers, label):
+def yf_prices(tickers):
     import yfinance as yf
     frames, fail = [], []
     for i in range(0, len(tickers), 40):
@@ -149,9 +148,7 @@ def yf_prices(tickers, label):
         data = yf.download(chunk, start=START, auto_adjust=True, group_by="ticker", threads=True, progress=False)
         for t in chunk:
             try:
-                d = data[t] if len(chunk) > 1 else data
-                if isinstance(d.columns, pd.MultiIndex):
-                    d = d.droplevel(0, axis=1) if t in d.columns.get_level_values(0) else d.droplevel(1, axis=1)
+                d = data[t] if isinstance(data.columns, pd.MultiIndex) else data
                 d = d.dropna(subset=["Close"])
                 if len(d) == 0:
                     fail.append(t)
@@ -166,40 +163,31 @@ def yf_prices(tickers, label):
     return df, fail
 
 
+@section("indices")
+def _():
+    global KR_DATES
+    idx = {"^KS11": "KOSPI", "^KS200": "KOSPI200", "^KQ11": "KOSDAQ", "^NDX": "NDX", "^GSPC": "SPX", "^VIX": "VIX",
+           "069500.KS": "KODEX200", "122630.KS": "KODEX_LEV", "252670.KS": "KODEX_INV2X", "114800.KS": "KODEX_INV", "QQQ": "QQQ", "TQQQ": "TQQQ", "SQQQ": "SQQQ"}
+    df, fail = yf_prices(list(idx))
+    if not len(df):
+        raise RuntimeError("no index data")
+    df["name"] = df.ticker.map(idx)
+    save(df, "indices")
+    KR_DATES = sorted(df[df.ticker == "069500.KS"].Date.astype(str).str[:10].str.replace("-", "").tolist())
+    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "failed": fail, "kr_days": len(KR_DATES)}
+
+
 @section("prices_kr")
 def _():
     codes = K200[:5] if PROBE else K200
     if not codes:
         raise RuntimeError("no constituent list")
-    src = "yfinance"
-    df, fail = pd.DataFrame(), list(codes)
-    try:
-        df, f = yf_prices([c + ".KS" for c in codes], "kr")
-        if len(df):
-            df["ticker"] = df.ticker.str.replace(".KS", "", regex=False)
-        fail = [x.replace(".KS", "") for x in f]
-    except Exception as e:  # noqa: BLE001
-        print("yfinance kr failed:", e)
-    if fail:
-        import FinanceDataReader as fdr
-        extra, still = [], []
-        for c in fail:
-            try:
-                d = fdr.DataReader(c, START).reset_index()
-                d = d.rename(columns={d.columns[0]: "Date"})[["Date", "Open", "High", "Low", "Close", "Volume"]]
-                d.insert(0, "ticker", c)
-                extra.append(d)
-            except Exception:  # noqa: BLE001
-                still.append(c)
-            time.sleep(0.1)
-        if extra:
-            df = pd.concat([df] + extra)
-            src += "+fdr(naver)"
-        fail = still
+    df, f = yf_prices([c + ".KS" for c in codes])
     if not len(df):
         raise RuntimeError("no kr prices")
+    df["ticker"] = df.ticker.str.replace(".KS", "", regex=False)
     save(df, "prices_kr")
-    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "from": str(df.Date.min())[:10], "to": str(df.Date.max())[:10], "failed": fail[:30], "source": src}
+    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "from": str(df.Date.min())[:10], "to": str(df.Date.max())[:10], "failed": f[:40], "note": "수정주가(yfinance auto_adjust)"}
 
 
 @section("prices_us")
@@ -207,139 +195,114 @@ def _():
     t = NDX[:5] if PROBE else NDX
     if not t:
         raise RuntimeError("no constituent list")
-    df, fail = yf_prices([x.replace(".", "-") for x in t], "us")
+    df, fail = yf_prices([x.replace(".", "-") for x in t])
     if not len(df):
         raise RuntimeError("no us prices")
     save(df, "prices_us")
-    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "from": str(df.Date.min())[:10], "to": str(df.Date.max())[:10], "failed": fail[:30]}
+    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "from": str(df.Date.min())[:10], "to": str(df.Date.max())[:10], "failed": fail[:40]}
 
 
-@section("indices")
-def _():
-    idx = {"^KS11": "KOSPI", "^KS200": "KOSPI200", "^KQ11": "KOSDAQ", "^NDX": "NDX", "^GSPC": "SPX", "^VIX": "VIX",
-           "069500.KS": "KODEX200", "122630.KS": "KODEX_LEV", "252670.KS": "KODEX_INV2X", "114800.KS": "KODEX_INV", "QQQ": "QQQ", "TQQQ": "TQQQ", "SQQQ": "SQQQ"}
-    df, fail = yf_prices(list(idx), "idx")
-    if not len(df):
-        raise RuntimeError("no index data")
-    df["name"] = df.ticker.map(idx)
-    save(df, "indices")
-    return {"rows": len(df), "tickers": int(df.ticker.nunique()), "failed": fail}
+# ---------- 3. 투자자별 순매수 (네이버 증권) ----------
+FLOW_START = "20240101" if PROBE else ymd(START)
 
 
-# ---------- 3. 투자자별 순매수 ----------
-def naver_market_flow(sosok, max_pages):
-    rows, stop = [], False
-    for p in range(1, max_pages + 1):
-        r = requests.get(f"https://finance.naver.com/sise/investorDealTrendDay.naver?bizdate={ymd(END)}&sosok={sosok}&page={p}", headers=UA, timeout=20)
-        r.encoding = "euc-kr"
-        got = 0
-        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S):
-            tds = [re.sub(r"<[^>]+>", "", x).replace(",", "").strip() for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.S)]
-            if len(tds) >= 4 and re.fullmatch(r"\d{2}\.\d{2}\.\d{2}", tds[0]):
-                d = "20" + tds[0].replace(".", "-")
-                try:
-                    rows.append((d, float(tds[1]), float(tds[2]), float(tds[3])))
-                    got += 1
-                except ValueError:
-                    pass
-                if d < START:
-                    stop = True
-        if got == 0 or stop:
+def stock_flow(code):
+    """종목별 일별 개인·외국인·기관 순매수 수량(주)과 당시 종가(수정 전)."""
+    rows, biz = [], ymd((pd.Timestamp(END) + pd.Timedelta(days=1)).date().isoformat())
+    for _ in range(80):
+        js = getj(f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=60&bizdate={biz}")
+        if not js:
             break
-        time.sleep(0.12)
-    df = pd.DataFrame(rows, columns=["date", "individual", "foreign", "institution"]).drop_duplicates("date")
-    return df[df.date >= START].sort_values("date")
-
-
-@section("flow_market")
-def _():
-    out, src = [], None
-    try:
-        from pykrx import stock
-        for mk in ("KOSPI", "KOSDAQ"):
-            d = stock.get_market_trading_value_by_date(ymd("2024-01-01" if PROBE else START), ymd(END), mk)
-            if len(d) < 50:
-                raise RuntimeError("pykrx market flow empty")
-            d = d.reset_index()
-            d = d.rename(columns={d.columns[0]: "date", "개인": "individual", "외국인합계": "foreign", "기관합계": "institution"})
-            d["date"] = d.date.astype(str).str[:10]
-            for c in ("individual", "foreign", "institution"):
-                d[c] = d[c] / 1e8  # 억 원
-            d["market"] = mk
-            out.append(d[["market", "date", "individual", "foreign", "institution"]])
-        src = "pykrx(KRX)"
-    except Exception as e:  # noqa: BLE001
-        print("pykrx market flow failed:", e)
-        out = []
-    if not out:
-        for sosok, mk in (("01", "KOSPI"), ("02", "KOSDAQ")):
-            d = naver_market_flow(sosok, 5 if PROBE else 330)
-            d.insert(0, "market", mk)
-            out.append(d)
-        src = "naver"
-    df = pd.concat(out)
-    if len(df) < 20:
-        raise RuntimeError(f"market flow rows {len(df)}")
-    save(df, "flow_market")
-    return {"rows": len(df), "from": df.date.min(), "to": df.date.max(), "unit": "억 원", "source": src}
+        for x in js:
+            rows.append((code, x["bizdate"], num(x.get("individualPureBuyQuant")), num(x.get("foreignerPureBuyQuant")),
+                         num(x.get("organPureBuyQuant")), num(x.get("closePrice")), num(x.get("accumulatedTradingVolume")), num(x.get("foreignerHoldRatio"))))
+        first = min(x["bizdate"] for x in js)
+        if first <= FLOW_START or len(js) < 60 or first >= biz:
+            break
+        biz = first
+        time.sleep(0.05)
+    return rows
 
 
 @section("flow_stock")
 def _():
-    from pykrx import stock
     codes = K200[:3] if PROBE else K200
     if not codes:
         raise RuntimeError("no constituent list")
-    frames, fail = [], []
-    s = ymd("2024-01-01" if PROBE else START)
-    for c in codes:
+    rows, fail = [], []
+
+    def one(c):
         try:
-            d = stock.get_market_trading_value_by_date(s, ymd(END), c)
-            if len(d) == 0:
-                fail.append(c)
-                continue
-            d = d.reset_index()
-            d = d.rename(columns={d.columns[0]: "date", "개인": "individual", "외국인합계": "foreign", "기관합계": "institution"})
-            d["date"] = d.date.astype(str).str[:10]
-            d.insert(0, "code", c)
-            frames.append(d[["code", "date", "individual", "foreign", "institution"]])
+            return stock_flow(c)
         except Exception as e:  # noqa: BLE001
-            fail.append(c)
-            if len(fail) >= 5 and not frames:
-                raise RuntimeError(f"pykrx per-stock flow failing: {e}")
-        time.sleep(0.3)
-    if not frames:
-        raise RuntimeError("no per-stock flow")
-    df = pd.concat(frames)
+            return ("ERR", c, str(e)[:100])
+
+    with ThreadPoolExecutor(5) as ex:
+        for res in ex.map(one, codes):
+            if res and res[0] == "ERR":
+                fail.append(res[1:])
+            else:
+                rows += res
+    df = pd.DataFrame(rows, columns=["code", "date", "ind_qty", "for_qty", "inst_qty", "close_raw", "volume", "foreign_ratio"]).drop_duplicates(["code", "date"])
+    df = df[df.date >= FLOW_START].sort_values(["code", "date"])
+    if not len(df):
+        raise RuntimeError(f"no per-stock flow; fails={fail[:3]}")
     save(df, "flow_stock")
-    return {"rows": len(df), "tickers": int(df.code.nunique()), "from": df.date.min(), "to": df.date.max(), "unit": "원", "failed": fail[:30], "source": "pykrx(KRX)"}
+    return {"rows": len(df), "tickers": int(df.code.nunique()), "from": df.date.min(), "to": df.date.max(), "unit": "주(수량), close_raw는 당시 종가", "failed": fail[:20], "source": "m.stock.naver.com trend"}
 
 
-# ---------- 4. 신용융자·예탁금 (금융투자협회 종합통계) ----------
-def kofia(obj_nm, start, end):
-    url = "https://freesis.kofia.or.kr/meta/getMetaDataList.do"
-    body = {"dmSearch": {"tmpV40": "1000000", "tmpV41": "1", "tmpV1": "D", "tmpV45": ymd(start), "tmpV46": ymd(end), "OBJ_NM": obj_nm}}
-    r = requests.post(url, json=body, headers={**UA, "Content-Type": "application/json", "Referer": "https://freesis.kofia.or.kr/"}, timeout=40)
-    r.raise_for_status()
-    js = r.json()
-    rows = js.get("ds1") or []
-    if not rows:
-        raise RuntimeError(f"empty: {str(js)[:200]}")
-    return pd.DataFrame(rows)
-
-
-@section("kofia_credit")
+@section("flow_market")
 def _():
-    df = kofia("STATSCU0100000070BO", "2024-01-01" if PROBE else START, END)
-    save(df, "kofia_credit")
-    return {"rows": len(df), "cols": list(df.columns)[:12], "head": df.head(2).to_dict("records")}
+    days = [d for d in KR_DATES if d >= FLOW_START]
+    if PROBE:
+        days = days[-15:] + days[:5]
+    if not days:
+        raise RuntimeError("no trading-day list")
+    jobs = [(mk, d) for mk in ("KOSPI", "KOSDAQ") for d in days]
+
+    def one(job):
+        mk, d = job
+        try:
+            js = getj(f"https://m.stock.naver.com/api/index/{mk}/trend?bizdate={d}")
+            if not js or js.get("bizdate") != d:
+                return None
+            return (mk, d, num(js.get("personalValue")), num(js.get("foreignValue")), num(js.get("institutionalValue")))
+        except Exception:  # noqa: BLE001
+            return None
+
+    with ThreadPoolExecutor(6) as ex:
+        res = [r for r in ex.map(one, jobs) if r]
+    df = pd.DataFrame(res, columns=["market", "date", "individual", "foreign", "institution"]).sort_values(["market", "date"])
+    if len(df) < 10:
+        raise RuntimeError(f"market flow rows {len(df)} of {len(jobs)}")
+    save(df, "flow_market")
+    return {"rows": len(df), "asked": len(jobs), "from": df.date.min(), "to": df.date.max(), "unit": "억 원", "tail": df.tail(2).values.tolist(), "source": "m.stock.naver.com index trend"}
 
 
-@section("kofia_funds")
+# ---------- 4. 신용잔고·예탁금 (네이버 증권 증시자금동향) ----------
+@section("deposit_credit")
 def _():
-    df = kofia("STATSCU0100000060BO", "2024-01-01" if PROBE else START, END)
-    save(df, "kofia_funds")
-    return {"rows": len(df), "cols": list(df.columns)[:12], "head": df.head(2).to_dict("records")}
+    r = requests.get("https://finance.naver.com/sise/sise_deposit.naver", headers=UA, timeout=30)
+    r.encoding = "utf-8"
+    t = r.text
+    apis = sorted(set(re.findall(r'["\'(](/?(?:api|front-api)/[A-Za-z0-9_/\-.?=&%]+)', t)))[:40]
+    plain = t.replace('\\"', '"')
+    i = plain.find("고객예탁금")
+    dates = re.findall(r'20\d{2}[.\-]?\d{2}[.\-]?\d{2}', plain)
+    keys = sorted(set(re.findall(r'"([A-Za-z]*(?:[Dd]eposit|[Cc]redit|[Ll]oan)[A-Za-z]*)"', plain)))[:40]
+    j = plain.find(keys[0]) if keys else -1
+    info = {"len": len(t), "apis": apis, "keys": keys, "n_dates": len(dates), "dates": dates[:3] + dates[-3:],
+            "sample": re.sub(r"\s+", " ", plain[max(j - 300, 0):j + 700]) if j >= 0 else ""}
+    rows = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, flags=re.S):
+        tds = [re.sub(r"<[^>]+>", "", x).replace(",", "").strip() for x in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, flags=re.S)]
+        if len(tds) >= 5 and re.match(r"\d{2,4}[.\-]\d{2}[.\-]\d{2}", tds[0]):
+            rows.append(tds[:11])
+    info["html_rows"] = len(rows)
+    info["row_head"] = rows[:2]
+    if rows:
+        save(pd.DataFrame(rows), "deposit_credit_recent")
+    return info
 
 
 print(json.dumps({k: v.get("ok") for k, v in STATUS["sections"].items()}, ensure_ascii=False))
