@@ -1,0 +1,167 @@
+{
+ "mode": "full",
+ "start": "2015-01-01",
+ "end": "2026-12-02",
+ "ran_at": "2026-12-02T19:13:15.283243Z",
+ "sections": {
+  "kospi200_list": {
+   "n": 200,
+   "source": "naver KOSPI market-cap top 200 (approximation of KOSPI200)",
+   "head": [
+    [
+     "005930",
+     "삼성전자"
+    ],
+    [
+     "000660",
+     "SK하이닉스"
+    ],
+    [
+     "402340",
+     "SK스퀘어"
+    ],
+    [
+     "373220",
+     "LG에너지솔루션"
+    ],
+    [
+     "009150",
+     "삼성전기"
+    ]
+   ],
+   "ok": true,
+   "sec": 5.2
+  },
+  "nasdaq100_list": {
+   "n": 101,
+   "source": "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies",
+   "head": [
+    "ADBE",
+    "AMD",
+    "ABNB",
+    "ALNY",
+    "GOOGL",
+    "GOOG",
+    "AMZN",
+    "AEP"
+   ],
+   "ok": true,
+   "sec": 0.2
+  },
+  "indices": {
+   "rows": 34974,
+   "tickers": 13,
+   "failed": [],
+   "kr_days": 2893,
+   "ok": true,
+   "sec": 2.6
+  },
+  "prices_kr": {
+   "rows": 510933,
+   "tickers": 200,
+   "from": "2015-01-02",
+   "to": "2026-12-02",
+   "failed": [],
+   "note": "수정주가(yfinance auto_adjust)",
+   "ok": true,
+   "sec": 23.1
+  },
+  "prices_us": {
+   "rows": 269014,
+   "tickers": 101,
+   "from": "2015-01-02",
+   "to": "2026-12-02",
+   "failed": [],
+   "ok": true,
+   "sec": 12.9
+  },
+  "flow_stock": {
+   "rows": 512161,
+   "tickers": 200,
+   "from": "20150102",
+   "to": "20261202",
+   "unit": "주(수량), close_raw는 당시 종가",
+   "failed": [],
+   "source": "m.stock.naver.com trend",
+   "ok": true,
+   "sec": 1513.6
+  },
+  "flow_market": {
+   "rows": 5786,
+   "asked": 5786,
+   "from": "20150102",
+   "to": "20261202",
+   "unit": "억 원",
+   "tail": [
+    [
+     "KOSPI",
+     "20261201",
+     -13921.0,
+     9571.0,
+     -4366.0
+    ],
+    [
+     "KOSPI",
+     "20261202",
+     -9320.0,
+     10197.0,
+     -9737.0
+    ]
+   ],
+   "source": "m.stock.naver.com index trend",
+   "ok": true,
+   "sec": 545.7
+  },
+  "deposit_credit": {
+   "len": 102980,
+   "apis": [],
+   "keys": [
+    "deposit"
+   ],
+   "n_dates": 1,
+   "dates": [
+    "20000106",
+    "20000106"
+   ],
+   "sample": "XHXW_label\">업종 · 테마</span></a></li><li class=\"y_XHXW_item\" data-nlogs=\"lnb.ttr\"><a class=\"y_XHXW_link\" href=\"/market/stock/kr/trend/trader\"><span class=\"y_XHXW_label\">투자자별 매매동향</span></a></li><li class=\"y_XHXW_item y_XHXW_current\" data-nlogs=\"lnb.dpsit\"><a class=\"y_XHXW_link\" href=\"/market/stock/kr/deposit\"><span class=\"y_XHXW_label\">증시자금동향</span></a></li></ul></div></nav><div class=\"osMcsW_contents-inner\" style=\"max-width:1656px\"><div class=\"efl9Pq_market-header\"><header class=\"qKT4_W_title-container\"><h1 class=\"qKT4_W_heading\">증시자금동향</h1></header></div><div class=\"AVHvnG_deposit-container\"><div class=\"AVHvnG_period-info\"><p class=\"AVHvnG_range\">—</p></div><div class=\"AVHvnG_deposit-swiper\"><div class=\"_4DuXiq_flicker-wrapper\" data-at-start=\"true\" data-at-end=\"false\"><div id=\"deposit-chart-slider\" class=\"flicking-viewport _4DuXiq_flicker-container\"><div class=\"flicking-camera\"><div class=\"_4DuXiq_flicker-panel\" style=\"margin-right:20px;flex-shrink:0\"><div class=\"AVHvnG_chart-slide\"><d",
+   "tried": {
+    "https://stock.naver.com/api/domestic/market/deposit": [
+     404,
+     ""
+    ],
+    "https://stock.naver.com/api/market/stock/kr/deposit": [
+     404,
+     ""
+    ],
+    "https://m.stock.naver.com/api/domestic/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ],
+    "https://m.stock.naver.com/api/index/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ],
+    "https://m.stock.naver.com/api/domestic/market/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ],
+    "https://m.stock.naver.com/api/market/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ],
+    "https://api.stock.naver.com/domestic/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ],
+    "https://api.stock.naver.com/market/deposit?page=1&pageSize=20": [
+     404,
+     ""
+    ]
+   },
+   "html_rows": 0,
+   "row_head": [],
+   "ok": true,
+   "sec": 8.6
+  }
+ }
+}
