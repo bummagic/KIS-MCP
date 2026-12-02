@@ -8,18 +8,13 @@ on:
         description: "probe (소량 시험) 또는 full (전체)"
         required: false
         default: ""
-  push:
-    branches: [main]
-    paths:
-      - "scripts/humanindex/**"
-      - ".github/workflows/humanindex-collect.yml"
 
 permissions:
   contents: write
 
 concurrency:
   group: humanindex-collect
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   collect:
