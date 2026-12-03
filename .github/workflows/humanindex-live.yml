@@ -1,0 +1,39 @@
+name: Human-indicator short gauge (live)
+
+# 인간지표 단기 눈금(10~20일)을 장중 30분마다 계산해 태그(humanindex-live)의 short.json으로 올린다.
+# 조회 전용: 공개 시세·거래량만 읽는다. 저장소 main에는 쓰지 않는다.
+on:
+  schedule:
+    - cron: "5,35 0-6 * * 1-5"   # 평일 09:05~15:35 KST, 30분 간격
+    - cron: "55 6 * * 1-5"       # 15:55 KST 마감 확정
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: humanindex-live
+  cancel-in-progress: true
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pandas numpy yfinance
+      - run: python scripts/humanindex/live_short.py
+      - name: Publish to tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add short.json
+          git commit -q -m "humanindex short gauge $(date -u +%FT%RZ)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" "HEAD:refs/tags/humanindex-live"
