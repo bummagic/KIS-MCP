@@ -4,6 +4,7 @@
 정의는 백테스트(인간지표-단기눈금-기간시험)와 같다.
   - 국면: 코스피가 250거래일 평균 위/아래 + 60거래일 수익률 부호
   - 레버리지 열기: KODEX 레버리지 거래대금 ÷ KODEX 200 거래대금, 5일 평균, 직전 249일 대비 백분위
+  - 곱버스·인버스 열기: (인버스+곱버스) ÷ KODEX 200 거래대금, 5일 평균, 백분위 (레버리지와 조합으로 읽음)
   - 하락 베팅 비중: (인버스+곱버스) ÷ (인버스+곱버스+레버리지) 거래대금, 같은 방식
   - 코스피 변동성: 20일 일간수익률 표준편차의 백분위
   - 미국 하락 베팅 비중: SQQQ ÷ (SQQQ+TQQQ) 거래대금, 5일 평균, 백분위 (상승 국면 참고)
@@ -72,6 +73,7 @@ def main() -> None:
     d["ugap"] = uu["ugap"]
     d["ur60"] = uu["ur60"]
     d["lev_rel"] = pct((lv / k2).rolling(5).mean())
+    d["inv_rel"] = pct((iv / k2).rolling(5).mean())
     d["lev_abs"] = pct(np.log(lv.rolling(5).mean()))
     d["share_raw"] = (iv / (iv + lv)).rolling(5).mean()
     d["share"] = pct(d["share_raw"])
@@ -96,6 +98,7 @@ def main() -> None:
         "r60": round(float(last.r60) * 100, 1),
         "lev_rel": int(round(float(last.lev_rel) * 100)),
         "lev_abs": int(round(float(last.lev_abs) * 100)),
+        "inv_rel": int(round(float(last.inv_rel) * 100)),
         "share": int(round(float(last.share) * 100)),
         "share_raw": round(float(last.share_raw) * 100, 1),
         "kvol": int(round(float(last.kvol) * 100)),
@@ -109,6 +112,7 @@ def main() -> None:
         "hist": {
             "d": [x.strftime("%m-%d") for x in h.index],
             "lev_rel": [int(round(v * 100)) for v in h.lev_rel],
+            "inv_rel": [int(round(v * 100)) for v in h.inv_rel],
             "share": [int(round(v * 100)) for v in h.share],
             "kvol": [int(round(v * 100)) for v in h.kvol],
             "sqs": [int(round(v * 100)) for v in h.sqs],
