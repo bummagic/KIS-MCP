@@ -49,6 +49,31 @@ def ymd(s):
 
 
 
+# ---------- 0. 종목토론방 접속 점검 (mode=probe_board) ----------
+if MODE == "probe_board":
+    urls = [
+        "https://m.stock.naver.com/api/discuss/localStock/005930?rsno=0&size=20",
+        "https://m.stock.naver.com/front-api/discuss/localStock/005930?rsno=0&size=20",
+        "https://m.stock.naver.com/front-api/discussion/list?discussionType=localStock&itemCode=005930&pageSize=20",
+        "https://stock.naver.com/api/community/discussion/posts/by-item?discussionType=domesticStock&itemCode=005930&offset=0&pageSize=20",
+        "https://m.stock.naver.com/api/community/discussion/posts/by-item?discussionType=domesticStock&itemCode=005930&offset=0&pageSize=20",
+        "https://finance.naver.com/item/board.naver?code=005930&page=1",
+        "https://finance.naver.com/item/board.naver?code=005930&page=20000",
+        "https://stock.naver.com/domestic/stock/005930/discussion",
+        "https://m.stock.naver.com/domestic/stock/005930/discuss",
+    ]
+    for u in urls:
+        try:
+            r = requests.get(u, headers={**UA, "Referer": "https://m.stock.naver.com/"}, timeout=20)
+            t = r.content.decode("utf-8", "replace") if "board.naver" not in u else r.content.decode("euc-kr", "replace")
+            apis = sorted(set(re.findall(r'(?:https?:)?//[a-z.\-]*naver\.com/[A-Za-z0-9_/\-]*(?:api|discuss)[A-Za-z0-9_/\-.?=&{}$]*', t)))[:25]
+            body = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", t, flags=re.S))
+            dates = re.findall(r"20\d{2}[.\-]\d{2}[.\-]\d{2}", t)
+            print("BOARD", r.status_code, len(t), u, "| dates", dates[:2], dates[-2:], "| apis", apis, "|", (t[:500] if t.lstrip()[:1] in "[{" else body[:300]), flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("BOARD ERR", u, type(e).__name__, str(e)[:150], flush=True)
+    sys.exit(0)
+
 # ---------- 1. 구성종목 ----------
 K200, NDX, KR_DATES = [], [], []
 from concurrent.futures import ThreadPoolExecutor
