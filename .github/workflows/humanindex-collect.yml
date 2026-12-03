@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe (소량 시험), full (전체), search (네이버 검색량)"
+        description: "probe (소량 시험), full (전체), search (종목+시장 검색량), search_market (시장 검색어만)"
         required: false
         default: ""
 
@@ -53,7 +53,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          DATA_TAG: ${{ github.event.inputs.mode == 'search' && 'humanindex-search' || 'humanindex-data' }}
+          DATA_TAG: ${{ github.event.inputs.mode == 'full' && 'humanindex-data' || github.event.inputs.mode == 'search' && 'humanindex-search' || github.event.inputs.mode == 'search_market' && 'humanindex-search-market' || 'humanindex-scratch' }}
         run: |
           cd out
           ls -la
