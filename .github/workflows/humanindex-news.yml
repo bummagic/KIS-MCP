@@ -1,0 +1,50 @@
+name: Collect news volume (BIG KINDS)
+
+# 인간지표 '뉴스 기사량' 시험용 주간 기사 수 수집. 조회만 하며, 결과는 태그(humanindex-news)에만 올린다.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "시작 주(월요일, YYYY-MM-DD)"
+        required: false
+        default: "2016-01-04"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: humanindex-news
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade requests
+      - name: Resume from tag
+        run: |
+          mkdir -p out
+          curl -sfL "https://raw.githubusercontent.com/${{ github.repository }}/humanindex-news/news_raw.csv" -o out/news_raw.csv || rm -f out/news_raw.csv
+          wc -l out/news_raw.csv 2>/dev/null || true
+      - name: Collect (publishes partial results every ~20 min)
+        env:
+          HI_START: ${{ github.event.inputs.start }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          publish() {
+            rm -rf /tmp/pub && mkdir /tmp/pub && cp out/news_raw.csv /tmp/pub/ && cd /tmp/pub
+            git init -q && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A && git commit -q -m "news volume $(date -u +%FT%H%M)" && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" "HEAD:refs/tags/humanindex-news"
+            cd - >/dev/null
+          }
+          python scripts/humanindex/news_collect.py &
+          PID=$!
+          while kill -0 $PID 2>/dev/null; do sleep 1200; [ -f out/news_raw.csv ] && publish || true; done
+          wait $PID; RC=$?
+          [ -f out/news_raw.csv ] && publish
+          exit $RC
