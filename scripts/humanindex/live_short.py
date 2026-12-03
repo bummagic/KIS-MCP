@@ -124,6 +124,13 @@ def main() -> None:
             "px": [round(float(v), 1) for v in h.px],
         },
     }
+    try:  # 꼭지 경보·신호 구성 지표 (검색·개인 순매수·금융투자협회 주간값 포함)
+        from peak_signals import compute
+        out["peak"] = compute(d, now.date())
+        print("peak", json.dumps({k: v for k, v in out["peak"].items() if k in ("sb", "st", "lb", "lt", "src")}, ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001
+        print("peak failed:", type(e).__name__, str(e)[:200])
+        out["peak"] = None
     for k, v in list(out.items()):  # NaN은 JSON에 넣지 않는다
         if isinstance(v, float) and not np.isfinite(v):
             out[k] = None

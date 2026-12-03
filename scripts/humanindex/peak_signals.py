@@ -1,0 +1,157 @@
+"""인간지표 꼭지 경보·신호의 구성 지표 계산 (조회 전용).
+
+live_short.py가 부른다. 반환값은 계기판이 쓰는 0~100 지표들의 "지금 값"과 "최근 20거래일 평균".
+정의는 백테스트(인간지표-꼭지-예측-시험, 장기 추세전환 시험)와 같다.
+
+  단기 하방 꼭지 신호 = 평균(코스피 변동성, VIX, 주식폭락 검색, 폭락확인 검색, 반대매매, 100 − 신용÷예탁금)
+  단기 상방 꼭지 경보 = 평균(개인 순매수 20일, 하락 베팅 비중, 100 − 레버리지 열기)
+  장기 하방 전환 신호 = 20일 평균의 평균(주식폭락 검색, 폭락확인 검색, 반대매매, 100 − 신용÷예탁금)
+  장기 상방 꼭지 경보 = 20일 평균의 평균(하락 베팅 비중, 100 − 레버리지 열기, 개인 순매수 20일,
+                                       100 − 물린사람 검색, 100 − 신용 13주 증가)
+
+자료
+  - 검색량: 네이버 데이터랩 검색어트렌드(NAVER API HUB). 비밀값 NAVER_CLIENT_ID / NAVER_CLIENT_SECRET.
+  - 개인 순매수: 네이버 증권 시장별 투자자 동향(코스피+코스닥, 억 원). 이전 값은 태그의 flow.csv에 쌓는다.
+  - 신용잔고·예탁금·반대매매: 금융투자협회 주간값을 저장소의 kofia_weekly.csv로 수동 갱신(GitHub에서 접속 불가).
+"""
+import io
+import os
+import time
+from datetime import timedelta
+
+import numpy as np
+import pandas as pd
+import requests
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UA = {"User-Agent": "Mozilla/5.0"}
+REPO_RAW = "https://raw.githubusercontent.com/bummagic/KIS-MCP/humanindex-live/flow.csv"
+
+SEARCH = {
+    "scr": ["주식 폭락", "증시 폭락", "코스피 폭락"],
+    "sck": ["주식 폭락", "코스피 폭락", "증시 폭락", "서킷브레이커", "사이드카", "블랙먼데이", "주식 폭락 이유"],
+    "stk": ["물타기", "물타기 계산기", "평단가 계산기", "주식 물렸을때", "주식 손실", "주식 반토막", "주식 본전", "주식 존버", "손절 타이밍", "주식 손절"],
+}
+
+
+def pct(s: pd.Series, n: int = 250, minp: int = 120) -> pd.Series:
+    """직전 n개 안에서의 위치(0~100). 당일은 비교 대상에서 뺀다."""
+    return s.rolling(n, min_periods=minp).apply(lambda x: (x[:-1] < x[-1]).mean(), raw=True) * 100
+
+
+def search_series(today) -> pd.DataFrame:
+    cid, sec = os.environ.get("NAVER_CLIENT_ID", "").strip(), os.environ.get("NAVER_CLIENT_SECRET", "").strip()
+    if not cid or not sec:
+        print("search: no NAVER secrets")
+        return pd.DataFrame()
+    body = {"startDate": (today - timedelta(days=760)).strftime("%Y-%m-%d"), "endDate": today.strftime("%Y-%m-%d"),
+            "timeUnit": "date", "keywordGroups": [{"groupName": k, "keywords": v} for k, v in SEARCH.items()]}
+    hdr = {"X-NCP-APIGW-API-KEY-ID": cid, "X-NCP-APIGW-API-KEY": sec, "Content-Type": "application/json"}
+    for i in range(3):
+        try:
+            r = requests.post("https://naverapihub.apigw.ntruss.com/search-trend/v1/search", headers=hdr, json=body, timeout=30)
+            if r.status_code == 200:
+                rows = [(g["title"], p["period"], p["ratio"]) for g in r.json().get("results", []) for p in g.get("data", [])]
+                df = pd.DataFrame(rows, columns=["k", "date", "ratio"])
+                df["date"] = pd.to_datetime(df.date)
+                return df.pivot(index="date", columns="k", values="ratio").asfreq("D").fillna(0.0)
+            print("search HTTP", r.status_code, r.text[:200])
+            if r.status_code in (400, 401, 403):
+                break
+        except Exception as e:  # noqa: BLE001
+            print("search error", type(e).__name__, str(e)[:150])
+        time.sleep(2 + i)
+    return pd.DataFrame()
+
+
+def flow_series(trade_days) -> pd.Series:
+    """개인 순매수(코스피+코스닥) 일별. 태그의 flow.csv → 없으면 저장소 seed. 빠진 날만 새로 받는다."""
+    base = None
+    try:
+        r = requests.get(REPO_RAW + f"?t={int(time.time())}", timeout=20)
+        if r.status_code == 200 and r.text.startswith("date"):
+            base = pd.read_csv(io.StringIO(r.text))
+    except Exception:  # noqa: BLE001
+        base = None
+    if base is None:
+        base = pd.read_csv(os.path.join(HERE, "flow_seed.csv"))
+    s = base.set_index("date")["individual"].astype(float)
+    s.index = s.index.astype(int)
+    have = set(s.index)
+    need = [int(d.strftime("%Y%m%d")) for d in trade_days if int(d.strftime("%Y%m%d")) > max(have)]
+    for d in need[-60:]:
+        tot, ok = 0.0, True
+        for mk in ("KOSPI", "KOSDAQ"):
+            try:
+                js = requests.get(f"https://m.stock.naver.com/api/index/{mk}/trend?bizdate={d}", headers=UA, timeout=15).json()
+                if str(js.get("bizdate")) != str(d):
+                    ok = False
+                    break
+                tot += float(str(js.get("personalValue")).replace(",", "").replace("+", ""))
+            except Exception:  # noqa: BLE001
+                ok = False
+                break
+        if ok:
+            s.loc[d] = tot
+        time.sleep(0.2)
+    s = s.sort_index()
+    os.makedirs("out", exist_ok=True)
+    s.rename("individual").reset_index().rename(columns={"index": "date"}).to_csv("out/flow.csv", index=False)
+    out = pd.Series(s.values, index=pd.to_datetime(s.index.astype(str)))
+    return out
+
+
+def kofia_frame() -> pd.DataFrame:
+    k = pd.read_csv(os.path.join(HERE, "kofia_weekly.csv"), parse_dates=["Date"]).set_index("Date").sort_index()
+    w = pd.DataFrame(index=k.index)
+    w["ratio_p"] = pct(k.credit / k.deposit, 52, 52)
+    w["cg_p"] = pct(k.credit.pct_change(13), 52, 52)
+    w["forced_p"] = pct(k.forced, 52, 52)
+    w.attrs["asof"] = k.index[-1].strftime("%Y-%m-%d")
+    return w
+
+
+def compute(d: pd.DataFrame, today) -> dict:
+    """d: 한국 거래일 인덱스, 열 kvol·vix_p·share·lev_rel(0~1 백분위). 반환: 지표 지금 값·20일 평균, 점수, 출처 시점."""
+    idx = d.index
+    c = pd.DataFrame(index=idx)
+    c["kvol"] = d.kvol * 100
+    c["vix"] = d.vix_p * 100
+    c["shr"] = d.share * 100
+    c["lvc"] = 100 - d.lev_rel * 100
+    src = {}
+    sr = search_series(today)
+    if len(sr):
+        for k in SEARCH:
+            if k in sr:
+                p = pct(sr[k].rolling(28, min_periods=14).mean(), 365, 120)
+                c[k] = p.reindex(idx.union(p.index)).ffill().reindex(idx)
+        c["stk"] = 100 - c["stk"] if "stk" in c else np.nan
+        src["search"] = sr.index[-1].strftime("%Y-%m-%d")
+    fl = flow_series(idx)
+    if len(fl):
+        p = pct(fl.rolling(20).sum(), 250, 120)
+        c["ind"] = p.reindex(idx.union(p.index)).ffill().reindex(idx)
+        src["flow"] = fl.index[-1].strftime("%Y-%m-%d")
+    kf = kofia_frame()
+    kk = kf.reindex(idx.union(kf.index)).ffill().reindex(idx)
+    c["frc"] = kk.forced_p
+    c["crl"] = 100 - kk.ratio_p
+    c["cgs"] = 100 - kk.cg_p
+    src["kofia"] = kf.attrs["asof"]
+    m20 = c.rolling(20, min_periods=10).mean()
+    last, lastm = c.iloc[-1], m20.iloc[-1]
+
+    def sc(row, keys):
+        v = [row.get(k) for k in keys]
+        v = [x for x in v if x is not None and np.isfinite(x)]
+        return round(float(np.mean(v)), 1) if len(v) == len(keys) else None
+
+    rnd = lambda s: {k: (None if (v is None or not np.isfinite(v)) else round(float(v), 1)) for k, v in s.items()}
+    return {
+        "comp": rnd(last), "comp20": rnd(lastm), "src": src,
+        "sb": sc(last, ["kvol", "vix", "scr", "sck", "frc", "crl"]),
+        "st": sc(last, ["ind", "shr", "lvc"]),
+        "lb": sc(lastm, ["scr", "sck", "frc", "crl"]),
+        "lt": sc(lastm, ["shr", "lvc", "ind", "stk", "cgs"]),
+    }

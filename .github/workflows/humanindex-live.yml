@@ -31,15 +31,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
         run: |
           set -u
           start=$(date +%s)
           publish() {
-            rm -rf pub && mkdir pub && cp out/short.json pub/ && cd pub
+            rm -rf pub && mkdir pub && cp out/short.json pub/ && { [ -f out/flow.csv ] && cp out/flow.csv pub/ || true; } && cd pub
             git init -q
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add short.json
+            git add -A
             git commit -q -m "humanindex short gauge $(date -u +%FT%RZ)"
             git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}" "HEAD:refs/tags/humanindex-live"
             cd ..
