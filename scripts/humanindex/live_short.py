@@ -2,7 +2,8 @@
 
 출력: out/short.json  (계기판이 읽는 값)
 정의는 백테스트(인간지표-단기눈금-기간시험)와 같다.
-  - 국면: 코스피가 250거래일 평균 위/아래 + 60거래일 수익률 부호
+  - 장세: 코스피 최근 250거래일 최고치 대비 하락폭(dd). −10% 이하면 하락장(phase=down), 아니면 상승·보합장(up)
+    (2026-12-03 변경. 이전 정의 "250일 평균 아래 + 60일 수익률 마이너스"는 하락장의 상당 부분을 놓쳤음)
   - 레버리지 열기: KODEX 레버리지 거래대금 ÷ KODEX 200 거래대금, 5일 평균, 직전 249일 대비 백분위
   - 곱버스·인버스 열기: (인버스+곱버스) ÷ KODEX 200 거래대금, 5일 평균, 백분위 (레버리지와 조합으로 읽음)
   - 하락 베팅 비중: (인버스+곱버스) ÷ (인버스+곱버스+레버리지) 거래대금, 같은 방식
@@ -78,12 +79,13 @@ def main() -> None:
     d["share_raw"] = (iv / (iv + lv)).rolling(5).mean()
     d["share"] = pct(d["share_raw"])
     d["gap"] = d.px / d.px.rolling(250).mean() - 1
+    d["dd"] = d.px / d.px.rolling(250, min_periods=60).max() - 1
     d["r60"] = d.px.pct_change(60)
     d = d.dropna(subset=["lev_rel", "share", "gap", "r60", "kvol", "vix_p", "fgf", "sqs"])
     if len(d) < 60:
         raise SystemExit(f"not enough rows: {len(d)}")
     last = d.iloc[-1]
-    phase = "up" if (last.gap > 0 and last.r60 > 0) else "down" if (last.gap < 0 and last.r60 < 0) else "mixed"
+    phase = "down" if last.dd <= -0.10 else "up"
     now = datetime.now(KST)
     last_date = d.index[-1].strftime("%Y-%m-%d")
     intraday = last_date == now.strftime("%Y-%m-%d") and now.weekday() < 5 and (9, 0) <= (now.hour, now.minute) < (15, 40)
@@ -95,6 +97,7 @@ def main() -> None:
         "phase": phase,
         "px": round(float(last.px), 2),
         "gap": round(float(last.gap) * 100, 1),
+        "dd": round(float(last.dd) * 100, 1),
         "r60": round(float(last.r60) * 100, 1),
         "lev_rel": int(round(float(last.lev_rel) * 100)),
         "lev_abs": int(round(float(last.lev_abs) * 100)),
