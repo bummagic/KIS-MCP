@@ -148,7 +148,15 @@ def compute(d: pd.DataFrame, today) -> dict:
         return round(float(np.mean(v)), 1) if len(v) == len(keys) else None
 
     rnd = lambda s: {k: (None if (v is None or not np.isfinite(v)) else round(float(v), 1)) for k, v in s.items()}
+    # 최근 70거래일 지표 값(일별·20일 평균) — 계기판에서 어제·1주 전·1달 전 비교와 작은 추이 그래프에 씀
+    tail = c.iloc[-70:]
+    tailm = m20.iloc[-70:]
+    col = lambda s: [None if (v is None or not np.isfinite(v)) else round(float(v), 1) for v in s.values]
+    ph = {"d": [t.strftime("%Y-%m-%d") for t in tail.index],
+          "c": {k: col(tail[k]) for k in tail.columns},
+          "m": {k: col(tailm[k]) for k in tailm.columns}}
     return {
+        "ph": ph,
         "comp": rnd(last), "comp20": rnd(lastm), "src": src,
         "sb": sc(last, ["kvol", "vix", "scr", "sck", "frc", "crl"]),
         "st": sc(last, ["ind", "shr", "lvc"]),
