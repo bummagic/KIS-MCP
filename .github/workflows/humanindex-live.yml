@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pandas numpy yfinance
+      - run: python -m pip install --upgrade pandas numpy yfinance requests
       - run: python scripts/humanindex/live_short.py
       - name: Publish to tag
         env:
