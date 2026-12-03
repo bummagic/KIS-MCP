@@ -121,6 +121,48 @@ def kofia_frame() -> pd.DataFrame:
     return w
 
 
+def alloc_guide(c: pd.DataFrame, m20: pd.DataFrame, d: pd.DataFrame) -> dict:
+    """보유 비중 가이드(계기판과 같은 규칙, 객관값). 신호가 켜진 날부터 40거래일 유지, 그 뒤 신호 없으면 60%.
+    하락장(고점 −10% 이하): 2단계·단기 반등 65·중기 바닥 70·장기 바닥 전환 65 중 하나 → 75%
+    장기 꼭지 60 이상(고점 −7% 이내) → 30%, 중기 꼭지 65 이상(−5% 이내) → 40%, 55 이상 → 50%"""
+    def mean(df, ks):
+        x = df.reindex(columns=ks)
+        return x.mean(axis=1, skipna=True).where(x.notna().sum(axis=1) > 0)
+    sb = mean(c, ["kvol", "vix", "scr", "sck", "frc", "crl"])
+    st = mean(c, ["ind", "shr", "lvc"])
+    lb = mean(m20, ["scr", "sck", "frc", "crl"])
+    lt = mean(m20, ["shr", "lvc", "ind", "stk", "cgs"])
+    q = (c["kvol"] + c["frc"] + c["crl"] + np.minimum(d.lev_rel, d.inv_rel) * 100) / 4
+    dd = d.dd * 100
+    idx = c.index
+    base, cur, why, since, until = 60, 60, "신호 없음(기본)", None, -1
+    sbv = sb.values
+    for i in range(len(idx)):
+        r = None
+        x = dd.iloc[i]
+        if np.isfinite(x):
+            if x <= -10:
+                w10 = sbv[max(0, i - 9):i + 1]
+                mx = np.nanmax(w10) if np.isfinite(w10).any() else np.nan
+                turn = np.isfinite(mx) and mx >= 80 and np.isfinite(sbv[i]) and sbv[i] <= mx - 3 and sbv[i] >= 65
+                if turn: r = (75, "공포 정점 통과(2단계)")
+                elif np.isfinite(q.iloc[i]) and q.iloc[i] >= 65: r = (75, "단기 반등 신호 65 이상")
+                elif np.isfinite(sbv[i]) and sbv[i] >= 70: r = (75, "중기 바닥 신호 70 이상")
+                elif np.isfinite(lb.iloc[i]) and lb.iloc[i] >= 65: r = (75, "장기 바닥 전환 신호 65 이상")
+            if r is None and x > -7 and np.isfinite(lt.iloc[i]) and lt.iloc[i] >= 60: r = (30, "장기 꼭지 경보 60 이상")
+            if r is None and x > -5 and np.isfinite(st.iloc[i]):
+                if st.iloc[i] >= 65: r = (40, "중기 꼭지 경보 65 이상")
+                elif st.iloc[i] >= 55: r = (50, "중기 꼭지 55 이상(고점 경계)")
+        if r and (i > until or abs(r[0] - base) >= abs(cur - base)):
+            if r[0] != cur or i > until:
+                since = idx[i]
+            cur, why, until = r[0], r[1], i + 40
+        elif i > until and cur != base:
+            cur, why, since = base, "신호 없음(기본)", idx[i]
+    return {"w": int(cur), "why": why, "since": since.strftime("%Y-%m-%d") if since is not None else None,
+            "left": int(max(0, until - (len(idx) - 1)))}
+
+
 def compute(d: pd.DataFrame, today) -> dict:
     """d: 한국 거래일 인덱스, 열 kvol·vix_p·share·lev_rel(0~1 백분위). 반환: 지표 지금 값·20일 평균, 점수, 출처 시점."""
     idx = d.index
@@ -165,8 +207,14 @@ def compute(d: pd.DataFrame, today) -> dict:
     ph = {"d": [t.strftime("%Y-%m-%d") for t in tail.index],
           "c": {k: col(tail[k]) for k in tail.columns},
           "m": {k: col(tailm[k]) for k in tailm.columns}}
+    alloc = None
+    try:
+        alloc = alloc_guide(c, m20, d)
+    except Exception as e:  # noqa: BLE001
+        print("alloc failed:", type(e).__name__, str(e)[:120])
     return {
         "ph": ph,
+        "alloc": alloc,
         "comp": rnd(last), "comp20": rnd(lastm), "src": src,
         "sb": sc(last, ["kvol", "vix", "scr", "sck", "frc", "crl"]),
         "st": sc(last, ["ind", "shr", "lvc"]),
