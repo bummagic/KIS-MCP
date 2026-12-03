@@ -102,6 +102,16 @@ def flow_series(trade_days) -> pd.Series:
 
 
 def kofia_frame() -> pd.DataFrame:
+    """금융투자협회 값. 일별 백분위 파일(kofia_daily_pct.csv)이 있으면 그것을 쓰고, 공개가 하루 늦으므로 다음 영업일에 반영한다."""
+    dp = os.path.join(HERE, "kofia_daily_pct.csv")
+    if os.path.exists(dp):
+        k = pd.read_csv(dp, parse_dates=["date"]).set_index("date").sort_index()
+        w = pd.DataFrame(index=k.index + pd.offsets.BDay(1))
+        w["forced_p"] = k.frc.values
+        w["ratio_p"] = 100 - k.crl.values
+        w["cg_p"] = 100 - k.cgs.values
+        w.attrs["asof"] = k.index[-1].strftime("%Y-%m-%d")
+        return w
     k = pd.read_csv(os.path.join(HERE, "kofia_weekly.csv"), parse_dates=["Date"]).set_index("Date").sort_index()
     w = pd.DataFrame(index=k.index)
     w["ratio_p"] = pct(k.credit / k.deposit, 52, 52)
