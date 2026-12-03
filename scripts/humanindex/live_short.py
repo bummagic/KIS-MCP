@@ -117,6 +117,9 @@ def main() -> None:
             "px": [round(float(v), 1) for v in h.px],
         },
     }
+    for k, v in list(out.items()):  # NaN은 JSON에 넣지 않는다
+        if isinstance(v, float) and not np.isfinite(v):
+            out[k] = None
     os.makedirs("out", exist_ok=True)
     with open("out/short.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
