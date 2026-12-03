@@ -51,27 +51,44 @@ def ymd(s):
 
 # ---------- 0. 종목토론방 접속 점검 (mode=probe_board) ----------
 if MODE == "probe_board":
-    urls = [
-        "https://m.stock.naver.com/api/discuss/localStock/005930?rsno=0&size=20",
-        "https://m.stock.naver.com/front-api/discuss/localStock/005930?rsno=0&size=20",
-        "https://m.stock.naver.com/front-api/discussion/list?discussionType=localStock&itemCode=005930&pageSize=20",
-        "https://stock.naver.com/api/community/discussion/posts/by-item?discussionType=domesticStock&itemCode=005930&offset=0&pageSize=20",
-        "https://m.stock.naver.com/api/community/discussion/posts/by-item?discussionType=domesticStock&itemCode=005930&offset=0&pageSize=20",
-        "https://finance.naver.com/item/board.naver?code=005930&page=1",
-        "https://finance.naver.com/item/board.naver?code=005930&page=20000",
-        "https://stock.naver.com/domestic/stock/005930/discussion",
-        "https://m.stock.naver.com/domestic/stock/005930/discuss",
-    ]
-    for u in urls:
+    base = "https://stock.naver.com/api/community/discussion/posts/by-item?discussionType={t}&itemCode={c}&isHolderOnly=false&excludesItemNews=false&isItemNewsOnly=false&pageSize={n}&offset={o}"
+    tests = [("domesticStock", "005930", 20, 0), ("domesticStock", "005930", 100, 0), ("domesticStock", "005930", 20, 1000), ("domesticStock", "005930", 20, 100000),
+             ("domesticStock", "005930", 20, 3000000), ("domesticStock", "003490", 20, 50000), ("domesticIndex", "KOSPI", 20, 0), ("domesticIndex", "KOSPI", 20, 20000)]
+    for t, c, n, o in tests:
+        u = base.format(t=t, c=c, n=n, o=o)
         try:
-            r = requests.get(u, headers={**UA, "Referer": "https://m.stock.naver.com/"}, timeout=20)
-            t = r.content.decode("utf-8", "replace") if "board.naver" not in u else r.content.decode("euc-kr", "replace")
-            apis = sorted(set(re.findall(r'(?:https?:)?//[a-z.\-]*naver\.com/[A-Za-z0-9_/\-]*(?:api|discuss)[A-Za-z0-9_/\-.?=&{}$]*', t)))[:25]
-            body = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", t, flags=re.S))
-            dates = re.findall(r"20\d{2}[.\-]\d{2}[.\-]\d{2}", t)
-            print("BOARD", r.status_code, len(t), u, "| dates", dates[:2], dates[-2:], "| apis", apis, "|", (t[:500] if t.lstrip()[:1] in "[{" else body[:300]), flush=True)
+            r = requests.get(u, headers={**UA, "Referer": "https://stock.naver.com/"}, timeout=20)
+            txt = r.text
+            try:
+                js = r.json()
+            except Exception:  # noqa: BLE001
+                js = None
+            info = ""
+            if isinstance(js, dict):
+                keys = list(js.keys())
+                posts = None
+                for k in ("posts", "result", "items", "data", "list"):
+                    v = js.get(k)
+                    if isinstance(v, list):
+                        posts = v
+                        break
+                    if isinstance(v, dict):
+                        for k2, v2 in v.items():
+                            if isinstance(v2, list):
+                                posts = v2
+                                keys.append(k + "." + k2 + ":" + ",".join(x for x in v.keys()))
+                                break
+                if posts:
+                    p0 = posts[0]
+                    safe = {k: (v if isinstance(v, (int, float, bool)) or (isinstance(v, str) and (len(v) < 40 and ("At" in k or "date" in k.lower() or "Type" in k))) else type(v).__name__) for k, v in p0.items()}
+                    tk = next((k for k in p0 if "At" in k or "date" in k.lower()), None)
+                    info = f"n={len(posts)} first_time={p0.get(tk)} last_time={posts[-1].get(tk)} fields={safe}"
+                print("BOARD", r.status_code, t, c, "size", n, "offset", o, "| keys", keys, "|", info or txt[:300], flush=True)
+            else:
+                print("BOARD", r.status_code, t, c, n, o, "|", txt[:300], flush=True)
         except Exception as e:  # noqa: BLE001
-            print("BOARD ERR", u, type(e).__name__, str(e)[:150], flush=True)
+            print("BOARD ERR", t, c, o, type(e).__name__, str(e)[:150], flush=True)
+        time.sleep(0.5)
     sys.exit(0)
 
 # ---------- 1. 구성종목 ----------
