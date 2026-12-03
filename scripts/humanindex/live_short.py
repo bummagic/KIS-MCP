@@ -6,6 +6,8 @@
   - 레버리지 열기: KODEX 레버리지 거래대금 ÷ KODEX 200 거래대금, 5일 평균, 직전 249일 대비 백분위
   - 하락 베팅 비중: (인버스+곱버스) ÷ (인버스+곱버스+레버리지) 거래대금, 같은 방식
   - 코스피 변동성: 20일 일간수익률 표준편차의 백분위
+  - 미국 하락 베팅 비중: SQQQ ÷ (SQQQ+TQQQ) 거래대금, 5일 평균, 백분위 (상승 국면 참고)
+  - 나스닥100 1년 평균 대비·60일 수익률 (표시용, 계산에는 안 씀)
   - VIX: 종가의 백분위 / CNN 공포·탐욕: 100 − 지수 값 (둘 다 미국 전날 종가, 하루 늦춰 맞춤)
 거래대금은 종가×거래량 근사. 장중에는 당일 값이 진행 중인 값이다.
 """
@@ -18,7 +20,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-TICKERS = {"^KS11": "KOSPI", "^VIX": "VIX", "069500.KS": "K200", "122630.KS": "LEV", "114800.KS": "INV", "252670.KS": "INV2X"}
+TICKERS = {"^KS11": "KOSPI", "^VIX": "VIX", "^NDX": "NDX", "SQQQ": "SQQQ", "TQQQ": "TQQQ", "069500.KS": "K200", "122630.KS": "LEV", "114800.KS": "INV", "252670.KS": "INV2X"}
 KST = timezone(timedelta(hours=9))
 
 
@@ -53,7 +55,10 @@ def main() -> None:
     k2 = val["K200"]
     ok = (iv > 0) & (lv > 0) & (k2 > 0)
     d, iv, lv, k2 = d[ok], iv[ok], lv[ok], k2[ok]
-    us = pd.DataFrame({"vix": close["VIX"], "fg": fear_greed()}).sort_index().ffill()
+    usq = (close["SQQQ"] * vol["SQQQ"]) / (close["SQQQ"] * vol["SQQQ"] + close["TQQQ"] * vol["TQQQ"])
+    ndx = close["NDX"]
+    us = pd.DataFrame({"vix": close["VIX"], "fg": fear_greed(), "sqr": usq.rolling(5).mean(),
+                       "ugap": ndx / ndx.rolling(250).mean() - 1, "ur60": ndx.pct_change(60)}).sort_index().ffill()
     us.index = us.index + pd.Timedelta(days=1)  # 미국 종가는 한국 다음 날 아침에 알 수 있음
     uu = us.reindex(d.index.union(us.index)).ffill().reindex(d.index)
     d["vix_raw"] = uu["vix"]
@@ -61,13 +66,16 @@ def main() -> None:
     d["vix_p"] = pct(uu["vix"])
     d["fgf"] = 100 - uu["fg"]
     d["kvol"] = pct(d.px.pct_change().rolling(20).std())
+    d["sqs"] = pct(uu["sqr"])
+    d["ugap"] = uu["ugap"]
+    d["ur60"] = uu["ur60"]
     d["lev_rel"] = pct((lv / k2).rolling(5).mean())
     d["lev_abs"] = pct(np.log(lv.rolling(5).mean()))
     d["share_raw"] = (iv / (iv + lv)).rolling(5).mean()
     d["share"] = pct(d["share_raw"])
     d["gap"] = d.px / d.px.rolling(250).mean() - 1
     d["r60"] = d.px.pct_change(60)
-    d = d.dropna(subset=["lev_rel", "share", "gap", "r60", "kvol", "vix_p", "fgf"])
+    d = d.dropna(subset=["lev_rel", "share", "gap", "r60", "kvol", "vix_p", "fgf", "sqs"])
     if len(d) < 60:
         raise SystemExit(f"not enough rows: {len(d)}")
     last = d.iloc[-1]
@@ -89,6 +97,9 @@ def main() -> None:
         "share": int(round(float(last.share) * 100)),
         "share_raw": round(float(last.share_raw) * 100, 1),
         "kvol": int(round(float(last.kvol) * 100)),
+        "sqs": int(round(float(last.sqs) * 100)),
+        "ugap": round(float(last.ugap) * 100, 1),
+        "ur60": round(float(last.ur60) * 100, 1),
         "vix_p": int(round(float(last.vix_p) * 100)),
         "fgf": int(round(float(last.fgf))),
         "vix_raw": round(float(last.vix_raw), 2),
@@ -98,6 +109,7 @@ def main() -> None:
             "lev_rel": [int(round(v * 100)) for v in h.lev_rel],
             "share": [int(round(v * 100)) for v in h.share],
             "kvol": [int(round(v * 100)) for v in h.kvol],
+            "sqs": [int(round(v * 100)) for v in h.sqs],
             "vix_p": [int(round(v * 100)) for v in h.vix_p],
             "fgf": [int(round(v)) for v in h.fgf],
             "px": [round(float(v), 1) for v in h.px],
