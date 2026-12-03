@@ -55,8 +55,10 @@ def main() -> None:
     k2 = val["K200"]
     ok = (iv > 0) & (lv > 0) & (k2 > 0)
     d, iv, lv, k2 = d[ok], iv[ok], lv[ok], k2[ok]
-    usq = (close["SQQQ"] * vol["SQQQ"]) / (close["SQQQ"] * vol["SQQQ"] + close["TQQQ"] * vol["TQQQ"])
-    ndx = close["NDX"]
+    # 미국 자료는 미국 거래일만 남긴 뒤 계산한다(한국 휴일·미국 휴일이 섞이면 이동평균이 비게 됨)
+    uq = pd.DataFrame({"sc": close["SQQQ"], "sv": vol["SQQQ"], "tc": close["TQQQ"], "tv": vol["TQQQ"]}).dropna()
+    usq = (uq.sc * uq.sv) / (uq.sc * uq.sv + uq.tc * uq.tv)
+    ndx = close["NDX"].dropna()
     us = pd.DataFrame({"vix": close["VIX"], "fg": fear_greed(), "sqr": usq.rolling(5).mean(),
                        "ugap": ndx / ndx.rolling(250).mean() - 1, "ur60": ndx.pct_change(60)}).sort_index().ffill()
     us.index = us.index + pd.Timedelta(days=1)  # 미국 종가는 한국 다음 날 아침에 알 수 있음
