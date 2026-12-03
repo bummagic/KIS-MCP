@@ -35,3 +35,4 @@ open-trading-api-main/
 
 # 로컬 wrangler 설정 (KV ID 등 계정별 값)
 wrangler.local.toml
+__pycache__/
