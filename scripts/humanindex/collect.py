@@ -109,6 +109,58 @@ def _():
     return {"n": len(df), "source": src, "head": df.head(5).values.tolist()}
 
 
+# ---------- 1-1. 검색량 (NAVER API HUB 검색어 트렌드, mode=search) ----------
+if MODE == "search":
+    @section("search_trend")
+    def _():
+        cid, sec = os.environ.get("NAVER_CLIENT_ID", "").strip(), os.environ.get("NAVER_CLIENT_SECRET", "").strip()
+        if not cid or not sec:
+            raise RuntimeError("NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 비밀값이 없습니다")
+        url = "https://naverapihub.apigw.ntruss.com/search-trend/v1/search"
+        hdr = {"X-NCP-APIGW-API-KEY-ID": cid, "X-NCP-APIGW-API-KEY": sec, "Content-Type": "application/json"}
+        s0 = max(START, "2016-01-01")
+        names = dict(pd.read_csv(os.path.join(OUT, "kospi200_list.csv.gz"), dtype=str).values.tolist()) if K200 else {}
+        market = {"M_주식": ["주식"], "M_코스피": ["코스피"], "M_빚투": ["빚투"], "M_반대매매": ["반대매매"], "M_곱버스": ["곱버스"],
+                  "M_주식폭락": ["주식 폭락", "증시 폭락", "코스피 폭락"], "M_계좌개설": ["주식 계좌 개설", "증권 계좌 개설", "주식 계좌"],
+                  "M_레버리지": ["레버리지 ETF", "KODEX 레버리지"], "M_인버스": ["인버스", "KODEX 인버스"], "M_주식하는법": ["주식 하는법", "주식 시작", "주식 초보"],
+                  "M_신용대출": ["신용대출", "마이너스통장"], "M_손절": ["손절", "물타기"]}
+        groups = list(market.items()) + [(c, [f"{n} 주가", f"{n} 주식"]) for c, n in names.items()]
+        if os.environ.get("HI_SEARCH_LIMIT"):
+            groups = groups[: int(os.environ["HI_SEARCH_LIMIT"])]
+        rows, fail, first_err = [], [], None
+        for key, kws in groups:
+            body = {"startDate": s0, "endDate": END, "timeUnit": "date", "keywordGroups": [{"groupName": key, "keywords": kws}]}
+            ok = False
+            for i in range(3):
+                try:
+                    r = requests.post(url, headers=hdr, json=body, timeout=30)
+                    if r.status_code == 200:
+                        for res in r.json().get("results", []):
+                            rows += [(key, d["period"], d["ratio"]) for d in res.get("data", [])]
+                        ok = True
+                        break
+                    first_err = first_err or f"HTTP {r.status_code}: {r.text[:200]}"
+                    if r.status_code in (400, 401, 403):
+                        break
+                except Exception as e:  # noqa: BLE001
+                    first_err = first_err or f"{type(e).__name__}: {str(e)[:150]}"
+                time.sleep(1 + i)
+            if not ok:
+                fail.append(key)
+                if len(fail) >= 5 and not rows:
+                    raise RuntimeError(f"검색어 트렌드 호출 실패: {first_err}")
+            time.sleep(0.15)
+        df = pd.DataFrame(rows, columns=["key", "date", "ratio"])
+        if not len(df):
+            raise RuntimeError(f"no search data: {first_err}")
+        save(df, "search_trend")
+        return {"rows": len(df), "keys": int(df.key.nunique()), "from": df.date.min(), "to": df.date.max(), "failed": fail[:30], "first_error": first_err,
+                "note": "키워드 묶음마다 따로 조회. ratio는 그 묶음의 기간 내 최댓값=100인 상댓값"}
+
+    print(json.dumps({k: v.get("ok") for k, v in STATUS["sections"].items()}, ensure_ascii=False))
+    sys.exit(0 if STATUS["sections"].get("search_trend", {}).get("ok") else 1)
+
+
 @section("nasdaq100_list")
 def _():
     global NDX
