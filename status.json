@@ -1,0 +1,47 @@
+{
+ "mode": "search",
+ "start": "2015-01-01",
+ "end": "2026-12-03",
+ "ran_at": "2026-12-03T00:30:54.807969Z",
+ "sections": {
+  "kospi200_list": {
+   "n": 200,
+   "source": "naver KOSPI market-cap top 200 (approximation of KOSPI200)",
+   "head": [
+    [
+     "005930",
+     "삼성전자"
+    ],
+    [
+     "000660",
+     "SK하이닉스"
+    ],
+    [
+     "402340",
+     "SK스퀘어"
+    ],
+    [
+     "009150",
+     "삼성전기"
+    ],
+    [
+     "373220",
+     "LG에너지솔루션"
+    ]
+   ],
+   "ok": true,
+   "sec": 5.3
+  },
+  "search_trend": {
+   "rows": 680991,
+   "keys": 212,
+   "from": "2016-01-01",
+   "to": "2026-12-02",
+   "failed": [],
+   "first_error": null,
+   "note": "키워드 묶음마다 따로 조회. ratio는 그 묶음의 기간 내 최댓값=100인 상댓값",
+   "ok": true,
+   "sec": 488.8
+  }
+ }
+}
