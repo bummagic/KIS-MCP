@@ -52,6 +52,15 @@ def main() -> None:
     raw = yf.download(list(TICKERS), period="3y", interval="1d", auto_adjust=False, progress=False, group_by="ticker", threads=False)
     close = pd.DataFrame({n: raw[t]["Close"] for t, n in TICKERS.items()})
     vol = pd.DataFrame({n: raw[t]["Volume"] for t, n in TICKERS.items()})
+    # 야후 코스피(^KS11)가 최근 날짜를 늦게 올리는 경우: KODEX 200 등락률로 빈 날을 채움(근사)
+    kp, k2c = close["KOSPI"].dropna(), close["K200"].dropna()
+    px_est = []
+    if len(kp) and len(k2c) and k2c.index[-1] > kp.index[-1] and kp.index[-1] in k2c.index:
+        base = kp.index[-1]
+        for t in k2c.index[k2c.index > base]:
+            close.loc[t, "KOSPI"] = float(kp.iloc[-1]) * float(k2c.loc[t]) / float(k2c.loc[base])
+            px_est.append(str(t.date()))
+        print("KOSPI filled from K200 for", px_est)
     d = pd.DataFrame({"px": close["KOSPI"]}).dropna()
     # 야후가 최근 1~2일 ETF 거래량을 늦게 채우는 경우가 있어, 빈 값·0은 직전 값으로 최대 2일 이어 붙인다
     val = {n: (close[n] * vol[n]).reindex(d.index).replace(0, np.nan).ffill(limit=2) for n in ("K200", "LEV", "INV", "INV2X")}
@@ -99,6 +108,7 @@ def main() -> None:
         "asof": last_date,
         "updated": now.strftime("%Y-%m-%d %H:%M"),
         "intraday": bool(intraday),
+        "px_est": px_est,
         "phase": phase,
         "px": round(float(last.px), 2),
         "gap": round(float(last.gap) * 100, 1),
