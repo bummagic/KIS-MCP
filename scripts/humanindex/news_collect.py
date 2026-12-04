@@ -15,6 +15,22 @@ KW = {
     'high': '(코스피 OR 증시) AND (사상최고 OR "사상 최고" OR 최고치 OR 신고가)',
     'debt': '(빚투 OR 신용융자 OR 영끌)',
     'bubble': '(코스피 OR 증시) AND (거품 OR 과열 OR 버블)',
+    # 꼭지 쪽: 새로운 미래를 그리는 기사 (목표치 상향·낙관·신규 유입)
+    'target': '코스피 AND (목표 OR 전망치 OR 밴드) AND (상향 OR 높였다 OR 올렸다 OR 올려)',
+    'era': '(코스피 OR 증시) AND (시대 OR 신세계 OR "새 역사" OR 대세상승 OR 슈퍼사이클)',
+    'round': '코스피 AND (돌파 OR 넘었다 OR 넘어 OR 고지 OR 눈앞)',
+    'rally': '(코스피 OR 증시) AND (랠리 OR 불장 OR 강세장 OR 축포 OR 환호)',
+    'different': '(코스피 OR 증시) AND ("이번엔 다르다" OR "이번에는 다르다" OR 재평가 OR 리레이팅 OR "저평가 해소")',
+    'fomo': '(주식 OR 증시) AND (포모 OR FOMO OR 벼락거지 OR "나만 빼고" OR 소외감)',
+    'newbie': '(주식 OR 증시) AND (주린이 OR "계좌 개설" OR 신규계좌 OR 동학개미 OR "투자 열풍")',
+    'moneymove': '(예탁금 OR 머니무브 OR "예금 깨" OR "적금 깨") AND (증시 OR 주식)',
+    'ipo': '(공모주 OR 청약) AND (경쟁률 OR 증거금 OR 따상)',
+    'book': '주식 AND (베스트셀러 OR 열풍 OR 광풍 OR 너도나도)',
+    # 바닥 쪽·경고 쪽 보강
+    'bottom': '(코스피 OR 증시) AND (바닥 OR 저점 OR "저가 매수")',
+    'giveup': '(주식 OR 증시) AND (손절 OR 탈출 OR 떠난다 OR 떠나는 OR 외면)',
+    'warn': '(코스피 OR 증시) AND (경고 OR 고점론 OR "조정 가능성" OR 숨고르기 OR 차익실현)',
+    'crisis': '(코스피 OR 증시) AND (위기 OR 쇼크 OR 블랙먼데이 OR 서킷브레이커 OR 사이드카)',
 }
 OUT = 'out/news_raw.csv'
 GAP = float(os.environ.get('HI_GAP', '1.5'))
