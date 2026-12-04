@@ -53,7 +53,10 @@ def main() -> None:
     close = pd.DataFrame({n: raw[t]["Close"] for t, n in TICKERS.items()})
     vol = pd.DataFrame({n: raw[t]["Volume"] for t, n in TICKERS.items()})
     d = pd.DataFrame({"px": close["KOSPI"]}).dropna()
-    val = {n: (close[n] * vol[n]).reindex(d.index) for n in ("K200", "LEV", "INV", "INV2X")}
+    # 야후가 최근 1~2일 ETF 거래량을 늦게 채우는 경우가 있어, 빈 값·0은 직전 값으로 최대 2일 이어 붙인다
+    val = {n: (close[n] * vol[n]).reindex(d.index).replace(0, np.nan).ffill(limit=2) for n in ("K200", "LEV", "INV", "INV2X")}
+    print("last dates:", {n: (str(close[n].dropna().index[-1].date()) if close[n].notna().any() else None) for n in close},
+          "| vol>0:", {n: (str(vol[n][vol[n] > 0].index[-1].date()) if (vol[n] > 0).any() else None) for n in ("K200", "LEV", "INV", "INV2X")})
     iv = val["INV"].fillna(0) + val["INV2X"].fillna(0)
     lv = val["LEV"].fillna(0)
     k2 = val["K200"]
