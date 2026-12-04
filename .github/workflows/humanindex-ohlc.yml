@@ -1,0 +1,44 @@
+name: Human-indicator KOSPI daily OHLC (manual)
+
+# 코스피 일봉 시가·고가·저가·종가를 받아 태그(humanindex-ohlc)의 ohlc.csv로 올린다. 조회 전용(공개 시세), 수동 실행만.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ohlc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pandas yfinance
+      - name: Download and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          mkdir pub && cd pub
+          python - <<'PY'
+          import yfinance as yf, pandas as pd
+          out = []
+          for t, n in [("^KS11", "KOSPI"), ("069500.KS", "K200")]:
+              d = yf.download(t, start="2015-01-01", interval="1d", auto_adjust=False, progress=False, threads=False)
+              if isinstance(d.columns, pd.MultiIndex):
+                  d.columns = d.columns.get_level_values(0)
+              d = d[["Open", "High", "Low", "Close"]].dropna().round(2)
+              d.insert(0, "sym", n)
+              out.append(d)
+              print(n, len(d), d.index[0].date(), d.index[-1].date())
+          pd.concat(out).to_csv("ohlc.csv", index_label="date")
+          PY
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "kospi ohlc $(date -u +%FT%RZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}" "HEAD:refs/tags/humanindex-ohlc"
