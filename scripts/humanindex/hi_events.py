@@ -29,16 +29,16 @@ def up(k,th,cond,msg):
     if cond and b is not None and b>=th and (a is None or a<th): ev.append(msg.format(v=round(b)))
 dd=nw['dd'] if nw['dd'] is not None else 0
 if o['dd'] is not None and nw['dd'] is not None:
-    if o['dd']>-10>=nw['dd']: ev.append(f'코스피가 고점 대비 {nw["dd"]}%로 하락장(−10%) 진입 → 바닥 신호를 보기 시작')
+    if o['dd']>-10>=nw['dd']: ev.append(f'코스피가 고점 대비 {nw["dd"]}%로 하락장(−10%) 진입 → 상승 신호를 보기 시작')
     if o['dd']<=-10<nw['dd']: ev.append(f'코스피가 고점 대비 {nw["dd"]}%로 하락장 구간을 벗어남')
-    if o['dd']<=-5<nw['dd']: ev.append(f'코스피가 고점 대비 {nw["dd"]}%로 고점 근처(−5% 이내) 진입 → 꼭지 경보를 보기 시작')
-up('q',65,dd<=-10,'단기 반등 신호 {v} — 기준선 65 넘음 (주식 비중 가이드 75%)')
-up('sb',70,dd<=-10,'중기 바닥 신호 {v} — 기준선 70 넘음, 1차 분할매수 검토 구간 (가이드 75%)')
-if nw['turn'] and not o['turn']: ev.append('공포 정점 통과(2단계) — 중기 바닥 신호가 80 이상 찍고 꺾임 (가이드 75%)')
-up('lb',65,dd<=-10,'장기 바닥 전환 신호 {v} — 기준선 65 넘음 (가이드 75%)')
-up('st',55,dd>-5,'중기 꼭지 {v} — 55 넘음, 고점 경계 (가이드 50%)')
-up('st',65,dd>-5,'중기 꼭지 경보 {v} — 기준선 65 넘음 (가이드 40%)')
-up('lt',60,dd>-7,'장기 꼭지 경보 {v} — 기준선 60 넘음 (가이드 30%)')
+    if o['dd']<=-5<nw['dd']: ev.append(f'코스피가 고점 대비 {nw["dd"]}%로 고점 근처(−5% 이내) 진입 → 하락 위험 신호를 보기 시작')
+up('q',65,dd<=-10,'단기 상승 신호 {v} — 기준선 65 넘음 (주식 비중 가이드 75%)')
+up('sb',70,dd<=-10,'중기 상승 신호 {v} — 기준선 70 넘음, 1차 분할매수 검토 구간 (가이드 75%)')
+if nw['turn'] and not o['turn']: ev.append('공포 정점 통과(2단계) — 중기 상승 신호가 80 이상 찍고 꺾임 (가이드 75%)')
+up('lb',65,dd<=-10,'장기 상승 전환 신호 {v} — 기준선 65 넘음 (가이드 75%)')
+up('st',55,dd>-5,'중기 하락 위험 신호 {v} — 55 넘음, 고점 경계 (가이드 50%)')
+up('st',65,dd>-5,'중기 하락 위험 신호 {v} — 기준선 65 넘음 (가이드 40%)')
+up('lt',60,dd>-7,'장기 하락 위험 신호 {v} — 기준선 60 넘음 (가이드 30%)')
 # 장중 알림(ia): 새로 생기거나 상태가 바뀌면(장중 → 마감 확정/해제) 알린다
 def ia(v):
     x=(v or {}).get('ia')
@@ -50,8 +50,8 @@ if ia_n and (not ia_o or ia_o.get('d')!=ia_n.get('d') or ia_o.get('s')!=ia_n.get
         if ia_n['k']=='top':
             lv2=(ia_n.get('lvl') or 1)>=2
             h={'live':('⚡⚡ 장중 꺾임 경고 (−2%, 종가 확인 필요)' if lv2 else '⚡ 장중 꺾임 주의 (−1%, 종가 확인 필요)'),'confirmed':'⚡ 꺾임 확정 — 종가도 신고가 대비 −1% 아래','cleared':'장중 꺾임 '+('경고' if lv2 else '주의')+' 해제 — 회복하고 마감'}.get(ia_n['s'],'장중 꺾임 주의')
-            ev.append(f"{h}: 꼭지 경보가 켜진 신고가({ia_n['ref']:,.0f}) 다음 날 장중 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
+            ev.append(f"{h}: 하락 위험 신호가 켜진 신고가({ia_n['ref']:,.0f}) 다음 날 장중 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
         else:
-            ev.append(f"⚡ 장중 투매: 단기 반등 신호 {ia_n.get('q')}인 하락장에서 장중 전날 대비 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
+            ev.append(f"⚡ 장중 투매: 단기 상승 신호 {ia_n.get('q')}인 하락장에서 장중 전날 대비 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
     except Exception: pass
 for e in ev: print(e)
