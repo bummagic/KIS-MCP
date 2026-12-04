@@ -1,6 +1,7 @@
 """인간지표 단기 눈금(10~20일) 계산. 조회 전용: 시세·거래량만 읽는다.
 
 출력: out/short.json  (계기판이 읽는 값)
+장중 알림(ia, ia_hist): 꼭지 경보가 켜진 신고가 다음 날 장중 −1%, 반등 신호 65 이상 하락장의 장중 −3% 급락.
 정의는 백테스트(인간지표-단기눈금-기간시험)와 같다.
   - 장세: 코스피 최근 250거래일 최고치 대비 하락폭(dd). −10% 이하면 하락장(phase=down), 아니면 상승·보합장(up)
     (2026-12-03 변경. 이전 정의 "250일 평균 아래 + 60일 수익률 마이너스"는 하락장의 상당 부분을 놓쳤음)
@@ -46,6 +47,79 @@ def fear_greed() -> pd.Series:
         print("cnn direct failed:", e)
     df = pd.read_csv("https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/main/fear-greed.csv", parse_dates=["Date"])
     return df.set_index("Date")["Fear Greed"].astype(float).sort_index()
+
+
+IA_TOP = "꼭지 경보 중 장중 −1%: 과거 13번 중 6번이 20일 안에 고점보다 5% 넘게 조정 (종가도 −1% 이하로 마감하면 12번 중 10번)"
+IA_BOT = "반등 신호 65 이상에서 장중 −3% 급락: 과거 32번 중 75%가 20일 뒤 상승, 중앙값 +7.6% (신호 없을 때 급락은 45%, −1.9%)"
+
+
+def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
+    """장중 알림 (백테스트: 인간지표-장중-알림-시험).
+    - 꼭지: 1년 신고가(종가) 다음 날, 그 신고가일에 꼭지 경보(불안 3일평균 ≥45 또는 10일 안 꼭지 경보 ≥65 또는 고점 걱정 검색 ≥95·폭락 확인 검색 ≥60)가 있었고
+      장중 저가가 신고가 종가보다 1% 이상 낮아짐. 장중=live, 마감 뒤 종가 −1% 이하=confirmed, 아니면 cleared.
+    - 바닥: 고점 대비 −10% 이하, 단기 반등 신호(변동성·반대매매·빚 정리·투매 평균) ≥65, 장중 저가가 전날 종가보다 3% 이상 낮음.
+    구간 밖의 장중 출렁임은 알리지 않는다(과거에 의미 없었음)."""
+    ph = (peak or {}).get("ph")
+    if not ph:
+        return None, []
+    pd_idx = pd.to_datetime(ph["d"])
+    c = pd.DataFrame({k: pd.Series(v, index=pd_idx, dtype=float) for k, v in ph["c"].items()})
+
+    def hl(sym, col):
+        try:
+            return raw[sym][col]
+        except Exception:  # noqa: BLE001
+            return pd.Series(dtype=float)
+    kh, kl, kc = hl("^KS11", "High"), hl("^KS11", "Low"), hl("^KS11", "Close")
+    zh, zl, zc = hl("069500.KS", "High"), hl("069500.KS", "Low"), hl("069500.KS", "Close")
+    C = d.px.astype(float)
+    H = kh.reindex(C.index).astype(float)
+    L = kl.reindex(C.index).astype(float)
+    # 코스피 고가·저가가 비면(야후 누락) KODEX 200 비율로 근사
+    miss = L.isna() | H.isna() | kc.reindex(C.index).isna()
+    zr = pd.DataFrame({"h": zh, "l": zl, "c": zc}).reindex(C.index)
+    H = H.where(~miss, C * zr.h / zr.c)
+    L = L.where(~miss, C * zr.l / zr.c)
+    C250 = C.rolling(250, min_periods=60).max()
+    F0 = c[["kvol", "vix", "scr", "shr"]].mean(axis=1, skipna=False) if all(k in c for k in ("kvol", "vix", "scr", "shr")) else pd.Series(np.nan, index=c.index)
+    F = F0.rolling(3, min_periods=1).mean().where(F0.notna())
+    st = c[["ind", "shr", "lvc"]].mean(axis=1, skipna=False) if all(k in c for k in ("ind", "shr", "lvc")) else pd.Series(np.nan, index=c.index)
+    lv, iv = (d.lev_rel * 100).reindex(c.index), (d.inv_rel * 100).reindex(c.index)
+    q = (c.get("kvol") + c.get("frc") + c.get("crl") + np.minimum(lv, iv)) / 4 if all(k in c for k in ("kvol", "frc", "crl")) else pd.Series(np.nan, index=c.index)
+    pos = {t: i for i, t in enumerate(C.index)}
+    fin = lambda x: x is not None and np.isfinite(x)
+    ev = []
+    for t in c.index:
+        k = pos.get(t)
+        if k is None or k < 1:
+            continue
+        hi_t = C.index[k - 1]
+        last = k == len(C) - 1
+        lo_k, c_k, c_h = float(L.iloc[k]), float(C.iloc[k]), float(C.iloc[k - 1])
+        if not (fin(lo_k) and fin(c_k) and fin(c_h)):
+            continue
+        # 꼭지
+        if fin(C250.iloc[k - 1]) and c_h >= float(C250.iloc[k - 1]) * 0.9999 and hi_t in c.index:
+            j = c.index.get_loc(hi_t)
+            fh = F.iloc[j]
+            sh = st.iloc[max(0, j - 10): j + 1].max()
+            pk, sk = c.get("pkw", pd.Series(dtype=float)).get(hi_t), c.get("sck", pd.Series(dtype=float)).get(hi_t)
+            warn = (fin(fh) and fh >= 45) or (fin(sh) and sh >= 65) or (fin(pk) and fin(sk) and pk >= 95 and sk >= 60)
+            if warn and lo_k <= c_h * 0.99:
+                state = "live" if (last and intraday) else ("confirmed" if c_k <= c_h * 0.99 else "cleared")
+                ev.append({"d": t.strftime("%Y-%m-%d"), "k": "top", "s": state, "ref": round(c_h, 1),
+                           "lo": round((lo_k / c_h - 1) * 100, 2), "now": round((c_k / c_h - 1) * 100, 2),
+                           "F": None if not fin(fh) else round(float(fh)), "stat": IA_TOP})
+                continue
+        # 바닥
+        dd = c_k / float(C250.iloc[k]) - 1 if fin(C250.iloc[k]) else np.nan
+        qk = q.get(t)
+        if fin(dd) and dd <= -0.10 and fin(qk) and qk >= 65 and lo_k <= c_h * 0.97:
+            ev.append({"d": t.strftime("%Y-%m-%d"), "k": "bottom", "s": "live" if (last and intraday) else "closed", "ref": round(c_h, 1),
+                       "lo": round((lo_k / c_h - 1) * 100, 2), "now": round((c_k / c_h - 1) * 100, 2),
+                       "q": round(float(qk)), "stat": IA_BOT})
+    cur = ev[-1] if ev and ev[-1]["d"] == C.index[-1].strftime("%Y-%m-%d") else None
+    return cur, ev
 
 
 def main() -> None:
@@ -155,6 +229,12 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001
         print("peak failed:", type(e).__name__, str(e)[:200])
         out["peak"] = None
+    try:  # 장중 알림 (경보·신호 구간 안에서만)
+        out["ia"], out["ia_hist"] = intraday_alerts(raw, d, out.get("peak"), intraday)
+        print("ia", json.dumps(out["ia"], ensure_ascii=False), "| hist", len(out["ia_hist"]))
+    except Exception as e:  # noqa: BLE001
+        print("ia failed:", type(e).__name__, str(e)[:200])
+        out["ia"], out["ia_hist"] = None, []
     for k, v in list(out.items()):  # NaN은 JSON에 넣지 않는다
         if isinstance(v, float) and not np.isfinite(v):
             out[k] = None
