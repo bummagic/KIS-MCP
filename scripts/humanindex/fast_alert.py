@@ -26,6 +26,7 @@ TOPIC = os.environ.get("NTFY_TOPIC", "")
 STATE = "out/fast_state.json"
 TOP1 = "과거 25번 중 16번(64%)이 10거래일 안에 신고가보다 5% 넘게 하락"
 TOP2 = "과거 11번 모두 10거래일 안에 신고가보다 5% 넘게 하락(독립 사례 5번)"
+TOP2S = "과거 15번 중 9번(60%)이 20거래일 안에 5% 더 하락, 8번(53%)이 고점 대비 −10% 도달"
 BOT = "과거 32번 중 75%가 20거래일 뒤 상승, 중앙값 +7.6%"
 DASH = "https://claude.ai/artifact/RMMQUuSkGqyeZbW5kPULiK"
 
@@ -80,8 +81,8 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001
         print("short.json 없음:", type(e).__name__)
         return
-    top, bot = ctx.get("top") or {}, ctx.get("bottom") or {}
-    if not (top.get("on") or bot.get("on")):
+    top, bot, top2 = ctx.get("top") or {}, ctx.get("bottom") or {}, ctx.get("top2") or {}
+    if not (top.get("on") or bot.get("on") or top2.get("on")):
         print("오늘 감시할 조건 없음", ctx.get("base"))
         return
     try:
@@ -125,6 +126,14 @@ def main() -> None:
             push("⚡ 꺾임 확정 (종가 −1% 아래)" if cl <= -1 else "장중 꺾임 해제 (회복하고 마감)",
                  f"종가 {val:,.2f}, 신고가 대비 {cl:+.1f}%. 확정은 과거 12번 중 10번이 10거래일 안에 5% 넘게 하락.", "default", "bell")
             sent.add("topclose")
+    if top2.get("on") and top2.get("ref") and "top2s" not in sent:
+        r2 = float(top2["ref"])
+        lo2 = pc(low, r2)
+        if lo2 <= -2:
+            push(f"🔴⚡ 2차 꺾임 경고 (경보 신고가 대비 {lo2:+.1f}%)",
+                 f"하락 위험 신호가 켜진 신고가({top2.get('hd')}, {r2:,.0f}) 뒤 {top2.get('n')}거래일째 장중 {lo2:+.1f}%, 지금 {pc(val, r2):+.1f}% ({val:,.2f}).\n{TOP2S}.\n비중을 줄이고 저가매수를 멈추는 신호로 쓰세요.",
+                 "urgent", "red_circle,zap")
+            sent.add("top2s")
     if bot.get("on") and prev:
         lo = pc(low, prev)
         if lo <= -3 and "bot" not in sent:

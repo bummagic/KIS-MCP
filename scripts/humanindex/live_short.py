@@ -51,6 +51,7 @@ def fear_greed() -> pd.Series:
 
 IA_TOP = "하락 위험 신호 중 장중 −1%: 과거 25번 중 16번(64%)이 10거래일 안에 신고가보다 5% 넘게 하락 (종가도 −1% 이하로 마감하면 12번 중 10번)"
 IA_TOP2 = "하락 위험 신호 중 장중 −2%: 과거 11번 모두 10거래일 안에 신고가보다 5% 넘게 하락 (독립 사례 5번)"
+IA_TOP2S = "2차 경고(경보 신고가 뒤 10거래일 안 장중 −2%): 과거 15번 중 9번(60%)이 20거래일 안에 5% 더 하락, 8번(53%)이 고점 대비 −10% 도달 (경보 없는 신고가에서 같은 하락은 0%)"
 IA_BOT = "상승 신호 65 이상에서 장중 −3% 급락: 과거 32번 중 75%가 20일 뒤 상승, 중앙값 +7.6% (신호 없을 때 급락은 45%, −1.9%)"
 
 
@@ -95,6 +96,31 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
     q = qparts.mean(axis=1, skipna=True).where(qparts.notna().sum(axis=1) >= 3) if qparts is not None else pd.Series(np.nan, index=c.index)
     pos = {t: i for i, t in enumerate(C.index)}
     fin = lambda x: x is not None and np.isfinite(x)
+    ishigh = (C >= C250 * 0.9999) & C250.notna()
+
+    def warned(ti):
+        if ti not in c.index:
+            return False, np.nan
+        j = c.index.get_loc(ti)
+        fh = F.iloc[j]
+        sh = st.iloc[max(0, j - 10): j + 1].max()
+        pk, sk = c.get("pkw", pd.Series(dtype=float)).get(ti), c.get("sck", pd.Series(dtype=float)).get(ti)
+        return bool((fin(fh) and fh >= 45) or (fin(sh) and sh >= 65) or (fin(pk) and fin(sk) and pk >= 95 and sk >= 60)), fh
+
+    def slow_high(k):
+        """2차(느린 꺾임): k일 기준 2~10거래일 전 경보 신고가가 있고 그 뒤 신고가가 없으며 그 사이 장중 −2%가 아직 없었으면 그 인덱스"""
+        for h in range(k - 1, max(-1, k - 11), -1):
+            if bool(ishigh.iloc[h]):
+                if k - h < 2:
+                    return None
+                ok, _ = warned(C.index[h])
+                if not ok:
+                    return None
+                ref = float(C.iloc[h])
+                if any(fin(float(L.iloc[j])) and float(L.iloc[j]) <= ref * 0.98 for j in range(h + 1, k)):
+                    return None
+                return h
+        return None
     ev = []
     for t in c.index:
         k = pos.get(t)
@@ -119,6 +145,16 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
                            "lo": round((lo_k / c_h - 1) * 100, 2), "now": round((c_k / c_h - 1) * 100, 2),
                            "F": None if not fin(fh) else round(float(fh)), "stat": IA_TOP2 if lvl == 2 else IA_TOP})
                 continue
+        # 꼭지 2차(느린 꺾임): 경보 신고가 2~10거래일 뒤 처음으로 장중 신고가 대비 −2%
+        h2 = slow_high(k)
+        if h2 is not None:
+            ref2 = float(C.iloc[h2])
+            if lo_k <= ref2 * 0.98:
+                state = "live" if (last and intraday) else ("confirmed" if c_k <= ref2 * 0.98 else "cleared")
+                ev.append({"d": t.strftime("%Y-%m-%d"), "k": "top", "s": state, "lvl": 2, "slow": 1, "ref": round(ref2, 1),
+                           "hd": C.index[h2].strftime("%Y-%m-%d"), "n": int(k - h2),
+                           "lo": round((lo_k / ref2 - 1) * 100, 2), "now": round((c_k / ref2 - 1) * 100, 2), "stat": IA_TOP2S})
+                continue
         # 바닥
         dd = c_k / float(C250.iloc[k]) - 1 if fin(C250.iloc[k]) else np.nan
         qk = q.get(t)
@@ -138,6 +174,9 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
             pk, sk = c.get("pkw", pd.Series(dtype=float)).get(tj), c.get("sck", pd.Series(dtype=float)).get(tj)
             warn = (fin(fh) and fh >= 45) or (fin(sh) and sh >= 65) or (fin(pk) and fin(sk) and pk >= 95 and sk >= 60)
             ctx["top"] = {"on": bool(warn), "F": None if not fin(fh) else round(float(fh)), "st": None if not fin(sh) else round(float(sh))}
+        h2 = slow_high(j + 1)
+        if h2 is not None and j + 1 - h2 <= 10:
+            ctx["top2"] = {"on": True, "ref": round(float(C.iloc[h2]), 2), "hd": C.index[h2].strftime("%Y-%m-%d"), "n": int(j + 1 - h2)}
         qn = q.iloc[-1] if len(q) else np.nan
         ddj = float(C.iloc[j]) / float(C250.iloc[j]) - 1 if fin(C250.iloc[j]) else np.nan
         ctx["bottom"] = {"on": bool(fin(qn) and qn >= 65 and fin(ddj) and ddj <= -0.10), "q": None if not fin(qn) else round(float(qn)), "dd": None if not fin(ddj) else round(ddj * 100, 1)}

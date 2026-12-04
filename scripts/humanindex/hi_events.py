@@ -53,9 +53,14 @@ if ia_n and (not ia_o or ia_o.get('d')!=ia_n.get('d') or ia_o.get('s')!=ia_n.get
     try:
         if ia_n['k']=='top':
             lv2=(ia_n.get('lvl') or 1)>=2
+            if ia_n.get('slow'):
+                h={'live':'🔴⚡ 2차 꺾임 경고 (장중, 종가 확인 필요)','confirmed':'🔴⚡ 2차 꺾임 확정 — 종가도 경보 신고가 대비 −2% 아래','cleared':'2차 꺾임 경고 해제 — 회복하고 마감'}.get(ia_n['s'],'🔴⚡ 2차 꺾임 경고')
+                ev.append(f"{h}: 하락 위험 신호가 켜진 신고가({ia_n.get('hd')}, {ia_n['ref']:,.0f}) 뒤 {ia_n.get('n')}거래일째 장중 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
+                raise StopIteration
             h={'live':('⚡⚡ 장중 꺾임 경고 (−2%, 종가 확인 필요)' if lv2 else '⚡ 장중 꺾임 주의 (−1%, 종가 확인 필요)'),'confirmed':'⚡ 꺾임 확정 — 종가도 신고가 대비 −1% 아래','cleared':'장중 꺾임 '+('경고' if lv2 else '주의')+' 해제 — 회복하고 마감'}.get(ia_n['s'],'장중 꺾임 주의')
             ev.append(f"{h}: 하락 위험 신호가 켜진 신고가({ia_n['ref']:,.0f}) 다음 날 장중 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
         else:
             ev.append(f"⚡ 장중 투매: 단기 상승 신호 {ia_n.get('q')}인 하락장에서 장중 전날 대비 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
+    except StopIteration: pass
     except Exception: pass
 for e in ev: print(e)
