@@ -15,6 +15,8 @@
 """
 import json
 import os
+import sys
+import time
 from datetime import datetime, timezone, timedelta
 
 import numpy as np
@@ -134,6 +136,16 @@ def main() -> None:
     for k, v in list(out.items()):  # NaN은 JSON에 넣지 않는다
         if isinstance(v, float) and not np.isfinite(v):
             out[k] = None
+    # 되돌림 방지: 이미 게시된 값보다 기준일이 앞서면(야후 자료가 잠시 빠지는 경우) 게시하지 않는다
+    try:
+        prev = requests.get("https://raw.githubusercontent.com/bummagic/KIS-MCP/humanindex-live/short.json" + "?t=" + str(int(time.time())), timeout=20).json()
+        if prev.get("asof") and out.get("asof") and str(out["asof"]) < str(prev["asof"]):
+            print(f"skip: asof {out['asof']} < published {prev['asof']} (source data incomplete)")
+            sys.exit(1)
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print("prev check failed:", type(e).__name__)
     os.makedirs("out", exist_ok=True)
     with open("out/short.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
