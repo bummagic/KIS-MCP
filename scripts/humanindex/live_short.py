@@ -205,11 +205,27 @@ def main() -> None:
     last_date = d.index[-1].strftime("%Y-%m-%d")
     intraday = last_date == now.strftime("%Y-%m-%d") and now.weekday() < 5 and (9, 0) <= (now.hour, now.minute) < (15, 40)
     h = d.tail(120)
+    ohlc = {}  # 계기판 그래프의 시가·고가·저가·종가 (최근 5거래일, 코스피 누락 시 KODEX 200 비율로 근사)
+    try:
+        ko = raw["^KS11"][["Open", "High", "Low", "Close"]]
+        zo = raw["069500.KS"][["Open", "High", "Low", "Close"]]
+        for t in d.index[-5:]:
+            cl = float(d.px.loc[t])
+            r = ko.loc[t] if t in ko.index else None
+            if r is not None and r.notna().all() and abs(float(r.Close) / cl - 1) < 0.002:
+                ohlc[t.strftime("%y%m%d")] = [round(float(r.Open), 2), round(float(r.High), 2), round(float(r.Low), 2), round(cl, 2)]
+            elif t in zo.index and zo.loc[t].notna().all():
+                z = zo.loc[t]
+                f = cl / float(z.Close)
+                ohlc[t.strftime("%y%m%d")] = [round(float(z.Open) * f, 2), round(float(z.High) * f, 2), round(float(z.Low) * f, 2), round(cl, 2), "est"]
+    except Exception as e:  # noqa: BLE001
+        print("ohlc failed:", type(e).__name__, str(e)[:120])
     out = {
         "asof": last_date,
         "updated": now.strftime("%Y-%m-%d %H:%M"),
         "intraday": bool(intraday),
         "px_est": px_est,
+        "ohlc": ohlc,
         "phase": phase,
         "px": round(float(last.px), 2),
         "gap": round(float(last.gap) * 100, 1),
