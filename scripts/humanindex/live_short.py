@@ -49,14 +49,15 @@ def fear_greed() -> pd.Series:
     return df.set_index("Date")["Fear Greed"].astype(float).sort_index()
 
 
-IA_TOP = "꼭지 경보 중 장중 −1%: 과거 13번 중 6번이 20일 안에 고점보다 5% 넘게 조정 (종가도 −1% 이하로 마감하면 12번 중 10번)"
+IA_TOP = "꼭지 경보 중 장중 −1%: 과거 25번 중 16번(64%)이 10거래일 안에 신고가보다 5% 넘게 하락 (종가도 −1% 이하로 마감하면 12번 중 10번)"
+IA_TOP2 = "꼭지 경보 중 장중 −2%: 과거 11번 모두 10거래일 안에 신고가보다 5% 넘게 하락 (독립 사례 5번)"
 IA_BOT = "반등 신호 65 이상에서 장중 −3% 급락: 과거 32번 중 75%가 20일 뒤 상승, 중앙값 +7.6% (신호 없을 때 급락은 45%, −1.9%)"
 
 
 def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
     """장중 알림 (백테스트: 인간지표-장중-알림-시험).
     - 꼭지: 1년 신고가(종가) 다음 날, 그 신고가일에 꼭지 경보(불안 3일평균 ≥45 또는 10일 안 꼭지 경보 ≥65 또는 고점 걱정 검색 ≥95·폭락 확인 검색 ≥60)가 있었고
-      장중 저가가 신고가 종가보다 1% 이상 낮아짐. 장중=live, 마감 뒤 종가 −1% 이하=confirmed, 아니면 cleared.
+      장중 저가가 신고가 종가보다 1% 이상 낮아짐(2% 이상이면 lvl 2). 장중=live, 마감 뒤 종가 −1% 이하=confirmed, 아니면 cleared.
     - 바닥: 고점 대비 −10% 이하, 단기 반등 신호(변동성·반대매매·빚 정리·투매 평균) ≥65, 장중 저가가 전날 종가보다 3% 이상 낮음.
     구간 밖의 장중 출렁임은 알리지 않는다(과거에 의미 없었음)."""
     ph = (peak or {}).get("ph")
@@ -107,9 +108,10 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
             warn = (fin(fh) and fh >= 45) or (fin(sh) and sh >= 65) or (fin(pk) and fin(sk) and pk >= 95 and sk >= 60)
             if warn and lo_k <= c_h * 0.99:
                 state = "live" if (last and intraday) else ("confirmed" if c_k <= c_h * 0.99 else "cleared")
-                ev.append({"d": t.strftime("%Y-%m-%d"), "k": "top", "s": state, "ref": round(c_h, 1),
+                lvl = 2 if lo_k <= c_h * 0.98 else 1
+                ev.append({"d": t.strftime("%Y-%m-%d"), "k": "top", "s": state, "lvl": lvl, "ref": round(c_h, 1),
                            "lo": round((lo_k / c_h - 1) * 100, 2), "now": round((c_k / c_h - 1) * 100, 2),
-                           "F": None if not fin(fh) else round(float(fh)), "stat": IA_TOP})
+                           "F": None if not fin(fh) else round(float(fh)), "stat": IA_TOP2 if lvl == 2 else IA_TOP})
                 continue
         # 바닥
         dd = c_k / float(C250.iloc[k]) - 1 if fin(C250.iloc[k]) else np.nan

@@ -44,11 +44,12 @@ def ia(v):
     x=(v or {}).get('ia')
     return x if isinstance(x,dict) and x.get('d') and x.get('k') in ('top','bottom') else None
 ia_o,ia_n=ia(load(sys.argv[1])),ia(load(sys.argv[2]))
-if ia_n and (not ia_o or ia_o.get('d')!=ia_n.get('d') or ia_o.get('s')!=ia_n.get('s')):
+if ia_n and (not ia_o or ia_o.get('d')!=ia_n.get('d') or ia_o.get('s')!=ia_n.get('s') or (ia_n.get('lvl') or 1)>(ia_o.get('lvl') or 1)):
     pc=lambda x:('+' if x>0 else '')+f'{x:.1f}%'
     try:
         if ia_n['k']=='top':
-            h={'live':'⚡ 장중 꺾임 경고 (종가 확인 필요)','confirmed':'⚡ 꺾임 확정 — 종가도 신고가 대비 −1% 아래','cleared':'장중 꺾임 경고 해제 — 회복하고 마감'}.get(ia_n['s'],'장중 꺾임 경고')
+            lv2=(ia_n.get('lvl') or 1)>=2
+            h={'live':('⚡⚡ 장중 꺾임 경고 (−2%, 종가 확인 필요)' if lv2 else '⚡ 장중 꺾임 주의 (−1%, 종가 확인 필요)'),'confirmed':'⚡ 꺾임 확정 — 종가도 신고가 대비 −1% 아래','cleared':'장중 꺾임 '+('경고' if lv2 else '주의')+' 해제 — 회복하고 마감'}.get(ia_n['s'],'장중 꺾임 주의')
             ev.append(f"{h}: 꼭지 경보가 켜진 신고가({ia_n['ref']:,.0f}) 다음 날 장중 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
         else:
             ev.append(f"⚡ 장중 투매: 단기 반등 신호 {ia_n.get('q')}인 하락장에서 장중 전날 대비 {pc(ia_n['lo'])}, 지금 {pc(ia_n['now'])}. {ia_n.get('stat','')}")
