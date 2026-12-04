@@ -7,16 +7,20 @@ def sig(v):
     if not v or not v.get('peak'): return None
     p=v['peak'];c=p.get('comp') or {};dd=v.get('dd')
     q=None
-    try: q=(c['kvol']+c['frc']+c['crl']+min(v['lev_rel'],v['inv_rel']))/4
+    ex={e.get('k') for e in (p.get('excl') or [])}
+    try:
+        xs=[c.get('kvol'),None if 'frc' in ex else c.get('frc'),c.get('crl'),min(v['lev_rel'],v['inv_rel'])]
+        xs=[x for x in xs if x is not None]
+        q=sum(xs)/len(xs) if len(xs)>=3 else None
     except Exception: pass
     turn=False
     ph=p.get('ph') or {}
     try:
-        cc=ph['c'];ks=['kvol','vix','scr','sck','frc','crl'];m=len(ph['d'])
+        cc=ph['c'];ks=[k for k in ['kvol','vix','scr','sck','frc','crl'] if k not in ex];m=len(ph['d'])
         sbs=[]
         for i in range(m):
             xs=[cc[k][i] for k in ks if cc.get(k) and cc[k][i] is not None]
-            sbs.append(sum(xs)/len(xs) if len(xs)>=4 else None)
+            sbs.append(sum(xs)/len(xs) if len(xs)>=len(ks)-2 else None)
         last=[x for x in sbs[-10:] if x is not None];cur=sbs[-1]
         turn=bool(last) and cur is not None and max(last)>=80 and cur<=max(last)-3 and cur>=65 and dd is not None and dd<=-10
     except Exception: pass

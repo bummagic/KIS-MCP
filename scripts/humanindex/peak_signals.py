@@ -15,6 +15,7 @@ live_short.py가 부른다. 반환값은 계기판이 쓰는 0~100 지표들의 
   - 신용잔고·예탁금·반대매매: 금융투자협회 주간값을 저장소의 kofia_weekly.csv로 수동 갱신(GitHub에서 접속 불가).
 """
 import io
+import json
 import os
 import time
 from datetime import timedelta
@@ -103,6 +104,29 @@ def flow_series(trade_days) -> pd.Series:
     return out
 
 
+
+def load_excl() -> list:
+    """일시적으로 왜곡된 재료와 기간(excl.json). 그 기간에는 그 재료를 빼고 나머지로 평균한다."""
+    try:
+        return json.load(open(os.path.join(HERE, "excl.json"), encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def apply_excl(df: pd.DataFrame, excl: list) -> pd.DataFrame:
+    out = df.copy()
+    for e in excl:
+        k = e.get("k")
+        if k in out.columns:
+            m = (out.index >= pd.Timestamp(e["from"])) & (out.index <= pd.Timestamp(e["to"]))
+            out.loc[m, k] = np.nan
+    return out
+
+
+def excl_now(excl: list, day) -> set:
+    t = pd.Timestamp(day)
+    return {e["k"] for e in excl if pd.Timestamp(e["from"]) <= t <= pd.Timestamp(e["to"])}
+
 def kofia_frame() -> pd.DataFrame:
     """금융투자협회 값. 일별 백분위 파일(kofia_daily_pct.csv)이 있으면 그것을 쓰고, 공개가 하루 늦으므로 다음 영업일에 반영한다."""
     dp = os.path.join(HERE, "kofia_daily_pct.csv")
@@ -134,7 +158,7 @@ def alloc_guide(c: pd.DataFrame, m20: pd.DataFrame, d: pd.DataFrame) -> dict:
     st = mean(c, ["ind", "shr", "lvc"])
     lb = mean(m20, ["scr", "sck", "frc", "crl"])
     lt = mean(m20, ["shr", "lvc", "ind", "stk", "cgs"])
-    q = (c["kvol"] + c["frc"] + c["crl"] + np.minimum(d.lev_rel, d.inv_rel) * 100) / 4
+    q = pd.concat([c["kvol"], c["frc"], c["crl"], np.minimum(d.lev_rel, d.inv_rel).reindex(c.index) * 100], axis=1).mean(axis=1, skipna=True)
     dd = d.dd * 100
     idx = c.index
     base, cur, why, since, until = 60, 60, "신호 없음(기본)", None, -1
@@ -194,9 +218,15 @@ def compute(d: pd.DataFrame, today) -> dict:
     c["cgs"] = 100 - kk.cg_p
     src["kofia"] = kf.attrs["asof"]
     m20 = c.rolling(20, min_periods=10).mean()
+    excl = load_excl()
+    cs = apply_excl(c, excl)  # 신호 계산용(왜곡 기간 재료 제외)
+    m20s = apply_excl(m20, excl)
     last, lastm = c.iloc[-1], m20.iloc[-1]
+    lasts, lastms = cs.iloc[-1], m20s.iloc[-1]
+    ex = excl_now(excl, idx[-1])
 
     def sc(row, keys):
+        keys = [k for k in keys if k not in ex]
         v = [row.get(k) for k in keys]
         v = [x for x in v if x is not None and np.isfinite(x)]
         return round(float(np.mean(v)), 1) if len(v) == len(keys) else None
@@ -211,15 +241,16 @@ def compute(d: pd.DataFrame, today) -> dict:
           "m": {k: col(tailm[k]) for k in tailm.columns}}
     alloc = None
     try:
-        alloc = alloc_guide(c, m20, d)
+        alloc = alloc_guide(cs, m20s, d)
     except Exception as e:  # noqa: BLE001
         print("alloc failed:", type(e).__name__, str(e)[:120])
     return {
         "ph": ph,
         "alloc": alloc,
         "comp": rnd(last), "comp20": rnd(lastm), "src": src,
-        "sb": sc(last, ["kvol", "vix", "scr", "sck", "frc", "crl"]),
-        "st": sc(last, ["ind", "shr", "lvc"]),
-        "lb": sc(lastm, ["scr", "sck", "frc", "crl"]),
-        "lt": sc(lastm, ["shr", "lvc", "ind", "stk", "cgs"]),
+        "sb": sc(lasts, ["kvol", "vix", "scr", "sck", "frc", "crl"]),
+        "st": sc(lasts, ["ind", "shr", "lvc"]),
+        "lb": sc(lastms, ["scr", "sck", "frc", "crl"]),
+        "lt": sc(lastms, ["shr", "lvc", "ind", "stk", "cgs"]),
+        "excl": [e for e in excl if e.get("k") in ex],
     }

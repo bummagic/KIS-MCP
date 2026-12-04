@@ -86,7 +86,13 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
     F = F0.rolling(3, min_periods=1).mean().where(F0.notna())
     st = c[["ind", "shr", "lvc"]].mean(axis=1, skipna=False) if all(k in c for k in ("ind", "shr", "lvc")) else pd.Series(np.nan, index=c.index)
     lv, iv = (d.lev_rel * 100).reindex(c.index), (d.inv_rel * 100).reindex(c.index)
-    q = (c.get("kvol") + c.get("frc") + c.get("crl") + np.minimum(lv, iv)) / 4 if all(k in c for k in ("kvol", "frc", "crl")) else pd.Series(np.nan, index=c.index)
+    try:  # 왜곡 기간 재료(excl.json)는 빼고 나머지로 평균
+        from peak_signals import load_excl, apply_excl
+        cq = apply_excl(c, load_excl())
+    except Exception:  # noqa: BLE001
+        cq = c
+    qparts = pd.concat([cq.get("kvol"), cq.get("frc"), cq.get("crl"), np.minimum(lv, iv)], axis=1) if all(k in c for k in ("kvol", "frc", "crl")) else None
+    q = qparts.mean(axis=1, skipna=True).where(qparts.notna().sum(axis=1) >= 3) if qparts is not None else pd.Series(np.nan, index=c.index)
     pos = {t: i for i, t in enumerate(C.index)}
     fin = lambda x: x is not None and np.isfinite(x)
     ev = []
