@@ -62,7 +62,7 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
     구간 밖의 장중 출렁임은 알리지 않는다(과거에 의미 없었음)."""
     ph = (peak or {}).get("ph")
     if not ph:
-        return None, []
+        return None, [], None
     pd_idx = pd.to_datetime(ph["d"])
     c = pd.DataFrame({k: pd.Series(v, index=pd_idx, dtype=float) for k, v in ph["c"].items()})
 
@@ -121,7 +121,23 @@ def intraday_alerts(raw, d: pd.DataFrame, peak: dict, intraday: bool):
                        "lo": round((lo_k / c_h - 1) * 100, 2), "now": round((c_k / c_h - 1) * 100, 2),
                        "q": round(float(qk)), "stat": IA_BOT})
     cur = ev[-1] if ev and ev[-1]["d"] == C.index[-1].strftime("%Y-%m-%d") else None
-    return cur, ev
+    # 빠른 장중 감시(fast_alert.py)용 기준: 마지막으로 마감된 날(j) 다음 거래일에 쓸 조건
+    j = len(C) - 2 if intraday else len(C) - 1
+    ctx = {"base": C.index[j].strftime("%Y-%m-%d"), "ref": round(float(C.iloc[j]), 2), "top": None, "bottom": None}
+    try:
+        tj = C.index[j]
+        if fin(C250.iloc[j]) and float(C.iloc[j]) >= float(C250.iloc[j]) * 0.9999 and tj in c.index:
+            jj = c.index.get_loc(tj)
+            fh, sh = F.iloc[jj], st.iloc[max(0, jj - 10): jj + 1].max()
+            pk, sk = c.get("pkw", pd.Series(dtype=float)).get(tj), c.get("sck", pd.Series(dtype=float)).get(tj)
+            warn = (fin(fh) and fh >= 45) or (fin(sh) and sh >= 65) or (fin(pk) and fin(sk) and pk >= 95 and sk >= 60)
+            ctx["top"] = {"on": bool(warn), "F": None if not fin(fh) else round(float(fh)), "st": None if not fin(sh) else round(float(sh))}
+        qn = q.iloc[-1] if len(q) else np.nan
+        ddj = float(C.iloc[j]) / float(C250.iloc[j]) - 1 if fin(C250.iloc[j]) else np.nan
+        ctx["bottom"] = {"on": bool(fin(qn) and qn >= 65 and fin(ddj) and ddj <= -0.10), "q": None if not fin(qn) else round(float(qn)), "dd": None if not fin(ddj) else round(ddj * 100, 1)}
+    except Exception as e:  # noqa: BLE001
+        print("ia ctx failed:", type(e).__name__, str(e)[:120])
+    return cur, ev, ctx
 
 
 def main() -> None:
@@ -232,11 +248,11 @@ def main() -> None:
         print("peak failed:", type(e).__name__, str(e)[:200])
         out["peak"] = None
     try:  # 장중 알림 (경보·신호 구간 안에서만)
-        out["ia"], out["ia_hist"] = intraday_alerts(raw, d, out.get("peak"), intraday)
-        print("ia", json.dumps(out["ia"], ensure_ascii=False), "| hist", len(out["ia_hist"]))
+        out["ia"], out["ia_hist"], out["ia_ctx"] = intraday_alerts(raw, d, out.get("peak"), intraday)
+        print("ia", json.dumps(out["ia"], ensure_ascii=False), "| hist", len(out["ia_hist"]), "| ctx", json.dumps(out["ia_ctx"], ensure_ascii=False))
     except Exception as e:  # noqa: BLE001
         print("ia failed:", type(e).__name__, str(e)[:200])
-        out["ia"], out["ia_hist"] = None, []
+        out["ia"], out["ia_hist"], out["ia_ctx"] = None, [], None
     for k, v in list(out.items()):  # NaN은 JSON에 넣지 않는다
         if isinstance(v, float) and not np.isfinite(v):
             out[k] = None

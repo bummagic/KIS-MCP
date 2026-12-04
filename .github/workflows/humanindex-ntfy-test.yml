@@ -1,0 +1,22 @@
+name: Human-indicator alert test (ntfy)
+
+# 휴대폰 알림(ntfy) 연결 시험: 시험 알림 1건만 보낸다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install requests
+      - env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python scripts/humanindex/fast_alert.py test
