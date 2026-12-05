@@ -32,8 +32,9 @@ def sig(v):
         last=[x for x in sbs[-10:] if x is not None];cur=sbs[-1]
         turn=bool(last) and cur is not None and max(last)>=80 and cur<=max(last)-3 and cur>=65 and dd is not None and dd<=-10
     except Exception: pass
-    # 같이 꺾임: 인간지표를 반영한 단기 급락 위험 값이 70 이상인데 객관 신호와 인간지표(최근 3일 평균)가 둘 다 5거래일 전보다 낮음.
-    # 고점 −5% 이내, 인간지표 기록(REC: 고점권 기록의 날짜·subjTop·base)이 있을 때만. 계기판의 hMix(단기 하락 쪽)와 같은 식.
+    # 꺾임(번개와 함께): 꼭지 쪽 장중 알림(번개)이 뜬 날, 인간지표를 반영한 단기 급락 위험 값이
+    # 최근 3일 최고(70 이상)에서 2점 이상 내려와 있음. 고점 −5% 이내, 인간지표 기록(REC)이 오늘 포함 3일 안에 있을 때만.
+    # 반영 식은 계기판의 hMix(단기 하락 쪽)와 같다. 기록이 없는 날은 객관값 그대로.
     fold=False;qt=None;hm=None
     try:
         cc=ph['c'];ds=ph['d'];m=len(ds)
@@ -43,15 +44,17 @@ def sig(v):
         def h3(day):
             t=date.fromisoformat(day);xs=[r['st'] for r in REC if 0<=(t-date.fromisoformat(r['d'])).days<=2]
             return sum(xs)/len(xs) if xs else None
-        def cond(i):
-            v,pv,h,hp=qtat(i),qtat(i-5),h3(ds[i]),h3(ds[i-5])
-            if None in (v,pv,h,hp): return False,None,None
-            w=(5+(5 if (v<70 and v>=65) else 0))/100;mx=max(v,v*(1-w)+h*w)
-            if h>=HTH and v<70 and v>=55: mx=max(mx,70)
-            return (mx>=70 and v<pv and h<hp),v,h
-        if REC and m>=8 and dd is not None and dd>-5:
-            a_,qt,hm=cond(m-1);b_=cond(m-2)[0]
-            fold=bool(a_ and not b_)   # 오늘 새로 시작한 것만
+        def mixed(i):
+            x,h=qtat(i),h3(ds[i])
+            if x is None or h is None: return x
+            w=(5+(5 if (x<70 and x>=65) else 0))/100;mx=max(x,x*(1-w)+h*w)
+            if h>=HTH and x<70 and x>=55: mx=max(mx,70)
+            return mx
+        iat=v.get('ia') if isinstance(v.get('ia'),dict) else None
+        if REC and m>=8 and dd is not None and dd>-5 and iat and iat.get('k')=='top' and iat.get('d')==ds[m-1]:
+            hm=h3(ds[m-1]);cur=mixed(m-1);prev=[mixed(m-2),mixed(m-3),mixed(m-4)]
+            if hm is not None and cur is not None and None not in prev:
+                qt=cur;fold=bool(max(prev)>=70 and cur<=max(prev)-2)
     except Exception: pass
     return {'dd':dd,'q':q,'sb':p.get('sb'),'st':p.get('st'),'lb':p.get('lb'),'lt':p.get('lt'),'turn':turn,'fold':fold,'qt':qt,'hm':hm}
 o=sig(load(sys.argv[1]));nw=sig(load(sys.argv[2]))
@@ -69,7 +72,7 @@ up('q',65,dd<=-10,'단기 상승 신호 {v} — 기준선 65 넘음 (주식 비�
 up('sb',70,dd<=-10,'중기 상승 신호 {v} — 기준선 70 넘음, 1차 분할매수 검토 구간 (가이드 75%)')
 if nw['turn'] and not o['turn']: ev.append('공포 정점 통과(2단계) — 중기 상승 신호가 80 이상 찍고 꺾임 (가이드 75%)')
 up('lb',65,dd<=-10,'장기 상승 전환 신호 {v} — 기준선 65 넘음 (가이드 75%)')
-if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 같이 꺾임 — 단기 급락 위험 신호(객관 {round(nw['qt'])})와 인간지표(최근 3일 평균 {round(nw['hm'])})가 둘 다 5거래일 전보다 내려가기 시작, 반영한 값은 기준선 70 이상. 객관 신호만의 꺾임은 과거 59일 중 53%가 10거래일 안에 −5% 이상 하락(오르는 중 24%). 인간지표까지 같이 꺾인 경우는 아직 검증 전인 참고 신호")
+if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 꺾임 + 번개 — 인간지표를 반영한 단기 급락 위험 값 {round(nw['qt'])}(인간지표 최근 3일 평균 {round(nw['hm'])})이 최근 3일 최고에서 2점 이상 내려온 날에 장중 알림이 함께 뜸. 객관 신호 기준 과거 6일 중 4일(67%)이 10거래일 안에 −5% 이상 하락(평소 10%). 사례가 적고 인간지표를 넣은 경우는 검증 전인 참고 신호")
 up('st',55,dd>-5,'중기 하락 위험 신호 {v} — 55 넘음, 고점 경계 (가이드 50%)')
 up('st',65,dd>-5,'중기 하락 위험 신호 {v} — 기준선 65 넘음 (가이드 40%)')
 up('lt',60,dd>-7,'장기 하락 위험 신호 {v} — 기준선 60 넘음 (가이드 30%)')
