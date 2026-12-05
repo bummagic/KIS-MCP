@@ -1,0 +1,44 @@
+{
+ "ko_crash": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "ko_crash_word": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "ko_circuit": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "ko_margin": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "ko_high": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "ko_kospi": {
+  "ok": true,
+  "n": 0,
+  "first": null,
+  "last": null
+ },
+ "en_crash_kr": {
+  "ok": false,
+  "http": 429,
+  "body": "Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-traffic users should switch to our ngrams dataset: https://blog.gdeltproject.org/using-the"
+ },
+ "en_kospi": {
+  "ok": true,
+  "n": 3577,
+  "first": "20170101T000000Z",
+  "last": "20261204T000000Z"
+ }
+}
