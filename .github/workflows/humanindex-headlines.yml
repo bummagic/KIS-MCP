@@ -49,6 +49,8 @@ jobs:
                           r = S.get("https://finance.naver.com/news/mainnews.naver", params={"date": d.isoformat(), "page": page}, timeout=20)
                           r.encoding = "euc-kr"
                           t = [re.sub(r"<[^>]+>|&[a-z#0-9]+;", " ", x).strip() for x in PAT.findall(r.text)]
+                          if not sample.get("_dbg"):
+                              tx = r.text; i = tx.find("mainNewsList"); sample["_dbg"] = {"http": r.status_code, "len": len(tx), "url": r.url, "has": {k: (k in tx) for k in ["articleSubject", "mainNewsList", "newsList", "block1"]}, "snip": re.sub(r"\s+", " ", tx[i:i + 700] if i >= 0 else tx[:500])}
                       except Exception as e:
                           fail += 1; t = []
                       new = [x for x in t if x not in seen]
