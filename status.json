@@ -1,0 +1,20 @@
+{
+ "days": 0,
+ "fail": 0,
+ "sample": {
+  "_dbg": {
+   "http": 200,
+   "len": 92380,
+   "url": "https://stock.naver.com/news/mainnews",
+   "has": {
+    "articleSubject": false,
+    "mainNewsList": false,
+    "newsList": false,
+    "block1": false
+   },
+   "snip": "<!DOCTYPE html><html lang=\"ko\" class=\"\" data-theme=\"light\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><meta name=\"viewport\" content=\"width=1366, initial-scale=1.0, user-scalable=yes\"/><link rel=\"stylesheet\" href=\"https://financial-vn.pstatic.net/stock-pc/261203-cc3435a/_next/static/chunks/376pa8ehna5go.css\" data-precedence=\"next\"/><link rel=\"stylesheet\" href=\"https://financial-vn.pstatic.net/stock-pc/261203-cc3435a/_next/static/chunks/1wm5da"
+  }
+ },
+ "first": null,
+ "last": "date,total,crash,fall,surge,worry,retail"
+}
