@@ -26,7 +26,7 @@ jobs:
           python - <<'PY'
           import yfinance as yf, pandas as pd
           out = []
-          for t, n in [("^KS11", "KOSPI"), ("069500.KS", "K200")]:
+          for t, n in [("^KS11", "KOSPI"), ("069500.KS", "K200"), ("KRW=X", "USDKRW"), ("^TNX", "US10Y"), ("^IRX", "US3M"), ("DX-Y.NYB", "DXY"), ("CL=F", "WTI"), ("HYG", "HYG"), ("IEF", "IEF"), ("GC=F", "GOLD")]:
               d = yf.download(t, start="2015-01-01", interval="1d", auto_adjust=False, progress=False, threads=False)
               if isinstance(d.columns, pd.MultiIndex):
                   d.columns = d.columns.get_level_values(0)
