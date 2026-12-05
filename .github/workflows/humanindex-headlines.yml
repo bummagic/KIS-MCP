@@ -1,0 +1,70 @@
+name: Human-indicator finance headlines (manual)
+
+# 네이버 증권 주요뉴스의 날짜별 제목에서 폭락·급등 낱말이 든 제목 수를 세어 태그(humanindex-headlines)에 올린다. 조회 전용, 수동 실행만. 제목 원문은 저장하지 않고 건수만 남긴다.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "시작일 YYYY-MM-DD"
+        required: false
+        default: "2016-01-04"
+
+permissions:
+  contents: write
+
+jobs:
+  headlines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade requests
+      - name: Collect and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          START: ${{ github.event.inputs.start || '2016-01-04' }}
+        run: |
+          set -eu
+          mkdir pub && cd pub
+          python - <<'PY'
+          import requests, re, time, json, os, datetime as dt
+          S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0 (humanindex research; low rate)"
+          PAT = re.compile(r'class="articleSubject"[^>]*>\s*<a[^>]*>(.*?)</a>', re.S)
+          W = {"crash": r"폭락|급락|패닉|쇼크|붕괴|추락|투매|서킷|사이드카|블랙|공포|휘청|와르르|곤두박질",
+               "fall": r"하락|약세|내림|밀려|후퇴|매도",
+               "surge": r"급등|랠리|사상 최고|최고치|신고가|불장|돌파|훨훨|질주|강세",
+               "worry": r"고점|과열|거품|버블|조정|경고|우려|불안",
+               "retail": r"개미|개인|동학|빚투|영끌|신용|반대매매|곱버스|레버리지"}
+          W = {k: re.compile(v) for k, v in W.items()}
+          d = dt.date.fromisoformat(os.environ["START"]); end = dt.date.today()
+          rows = ["date,total," + ",".join(W)]; fail = 0; sample = {}
+          while d <= end:
+              if d.weekday() < 5:
+                  seen = []; 
+                  for page in range(1, 6):
+                      try:
+                          r = S.get("https://finance.naver.com/news/mainnews.naver", params={"date": d.isoformat(), "page": page}, timeout=20)
+                          r.encoding = "euc-kr"
+                          t = [re.sub(r"<[^>]+>|&[a-z#0-9]+;", " ", x).strip() for x in PAT.findall(r.text)]
+                      except Exception as e:
+                          fail += 1; t = []
+                      new = [x for x in t if x not in seen]
+                      if not new: break
+                      seen += new; time.sleep(0.35)
+                  if seen:
+                      rows.append(d.isoformat() + "," + str(len(seen)) + "," + ",".join(str(sum(1 for x in seen if p.search(x))) for p in W.values()))
+                      if len(sample) < 3: sample[d.isoformat()] = len(seen)
+              d += dt.timedelta(days=1)
+          open("headlines.csv", "w").write("\n".join(rows) + "\n")
+          json.dump({"days": len(rows) - 1, "fail": fail, "sample": sample, "first": rows[1] if len(rows) > 1 else None, "last": rows[-1]}, open("status.json", "w"), ensure_ascii=False, indent=1)
+          print(open("status.json").read())
+          PY
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "finance headlines $(date -u +%FT%RZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}" "HEAD:refs/tags/humanindex-headlines"
