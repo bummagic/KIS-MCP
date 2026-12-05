@@ -1,0 +1,65 @@
+name: Human-indicator news volume (GDELT, manual)
+
+# GDELT DOC 2.0(공개, 키 없음)에서 폭락 관련 기사량 추이를 받아 태그(humanindex-gdelt)에 올린다. 조회 전용, 수동 실행만.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  gdelt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade requests
+      - name: Download and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          mkdir pub && cd pub
+          python - <<'PY'
+          import requests, time, json, datetime
+          Q = {
+            "ko_crash": '("주식 폭락" OR "증시 폭락" OR "코스피 폭락" OR "증시 급락" OR "코스피 급락") sourcelang:korean',
+            "ko_crash_word": '(폭락 OR 급락) (코스피 OR 증시) sourcelang:korean',
+            "ko_circuit": '(서킷브레이커 OR 사이드카 OR 블랙먼데이) sourcelang:korean',
+            "ko_margin": '(반대매매 OR 빚투) sourcelang:korean',
+            "ko_high": '("사상 최고" OR 신고가) (코스피 OR 증시) sourcelang:korean',
+            "ko_kospi": '코스피 sourcelang:korean',
+            "en_crash_kr": '("stock market crash" OR "stocks plunge" OR "kospi plunges" OR "kospi tumbles") sourcecountry:KS',
+            "en_kospi": 'kospi',
+          }
+          end = datetime.datetime.utcnow().strftime("%Y%m%d%H%M%S")
+          status, rows = {}, ["key,date,value,norm"]
+          for k, q in Q.items():
+              ok = False
+              for a in range(4):
+                  try:
+                      r = requests.get("https://api.gdeltproject.org/api/v2/doc/doc", params={"query": q, "mode": "timelinevolraw", "format": "json",
+                                       "startdatetime": "20170101000000", "enddatetime": end}, timeout=120)
+                      if r.status_code == 200 and r.text.strip().startswith("{"):
+                          j = r.json(); d = (j.get("timeline") or [{}])[0].get("data") or []
+                          for p in d:
+                              rows.append(f'{k},{p.get("date")},{p.get("value")},{p.get("norm")}')
+                          status[k] = {"ok": True, "n": len(d), "first": d[0].get("date") if d else None, "last": d[-1].get("date") if d else None}
+                          ok = True; break
+                      status[k] = {"ok": False, "http": r.status_code, "body": r.text[:200]}
+                  except Exception as e:
+                      status[k] = {"ok": False, "err": str(e)[:200]}
+                  time.sleep(20 * (a + 1))
+              print(k, status[k]); time.sleep(8)
+          open("gdelt.csv", "w").write("\n".join(rows) + "\n")
+          json.dump(status, open("status.json", "w"), ensure_ascii=False, indent=1)
+          PY
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "gdelt news volume $(date -u +%FT%RZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}" "HEAD:refs/tags/humanindex-gdelt"
