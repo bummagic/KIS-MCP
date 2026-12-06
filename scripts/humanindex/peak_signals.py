@@ -233,8 +233,8 @@ def compute(d: pd.DataFrame, today) -> dict:
 
     rnd = lambda s: {k: (None if (v is None or not np.isfinite(v)) else round(float(v), 1)) for k, v in s.items()}
     # 최근 70거래일 지표 값(일별·20일 평균) — 계기판에서 어제·1주 전·1달 전 비교와 작은 추이 그래프에 씀
-    tail = c.iloc[-70:]
-    tailm = m20.iloc[-70:]
+    tail = c.iloc[-125:]  # 가짜 바닥 점검이 저점 뒤 120거래일까지 보도록 넉넉히
+    tailm = m20.iloc[-125:]
     col = lambda s: [None if (v is None or not np.isfinite(v)) else round(float(v), 1) for v in s.values]
     ph = {"d": [t.strftime("%Y-%m-%d") for t in tail.index],
           "c": {k: col(tail[k]) for k in tail.columns},

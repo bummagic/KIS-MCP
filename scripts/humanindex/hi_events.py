@@ -77,7 +77,8 @@ def sig(v):
                 if not ('2026-11-09'<=dt_<='2027-01-31'): xs.append(cc['frc'][k])
                 Q.append(None if any(x is None for x in xs) else sum(xs)/len(xs))
             m=len(P);t=m-1
-            if P[t] is not None and None not in P[max(0,t-50):]:
+            st0=max([k for k in range(m) if P[k] is None] or [-1])+1   # 가격이 빠짐없이 이어지는 구간의 시작
+            if P[t] is not None and t-st0>=50:
                 ddk=lambda k:((1+dd/100)*P[k]/P[t]-1)*100
                 def conf(i):   # 저점 i의 반등 확인일(없으면 None), 그 전에 깨지면 None
                     lo=P[i]
@@ -90,7 +91,7 @@ def sig(v):
                 qs=[x for x in Q[max(0,t-9):t+1] if x is not None];q10=max(qs) if qs else None
                 i=t-10
                 best=None
-                for i in range(max(9,t-50),t-2):
+                for i in range(max(st0+9,t-110),t-2):
                     j=conf(i)
                     if j is None: continue
                     if best is None or i>best[0]: best=(i,j)
@@ -100,7 +101,10 @@ def sig(v):
                     if j==t and g is not None and q10 is not None:
                         fb='confirm:'+ds[i];fbi={'low':lo,'lowd':ds[i],'g':g,'q10':q10}
                     elif brk and brk[0]==t:
-                        fb='fake:'+ds[i];fbi={'low':lo,'lowd':ds[i]}
+                        fb='fake:'+ds[i];fbi={'low':lo,'lowd':ds[i],'n':t-i}
+                    elif not brk and t-i in (10,20):   # 긴 흐름 점검: 저점 뒤 10일째·20일째 반등 세기
+                        p60=h['px'][-60:];m60=sum(p60)/len(p60) if len(p60)==60 else None
+                        fb=f'chk{t-i}:'+ds[i];fbi={'low':lo,'lowd':ds[i],'n':t-i,'r':(P[t]/lo-1)*100,'px':P[t],'m60':m60}
     except Exception: pass
     return {'dd':dd,'q':q,'sb':p.get('sb'),'st':p.get('st'),'lb':p.get('lb'),'lt':p.get('lt'),'turn':turn,'fold':fold,'qt':qt,'hm':hm,'fb':fb,'fbi':fbi}
 o=sig(load(sys.argv[1]));nw=sig(load(sys.argv[2]))
@@ -124,8 +128,14 @@ if nw.get('fb') and nw.get('fb')!=o.get('fb'):
         deep=I['g']<=-8;cap=I['q10']>=70
         HIST={(False,False):'22번 중 11번(50%)',(False,True):'18번 중 5번(28%)',(True,False):'3번 중 2번',(True,True):'6번 중 0번'}[(deep,cap)]
         ev.append(f"🕳️ 반등 확인 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f} 뒤 +2% 이상 반등. 자리: {'깊음' if deep else '얕음'}(120일선 {I['g']:+.1f}%) · 투매 {'있음' if cap else '없음'}(최근 10일 신호 최고 {I['q10']:.0f}). 과거 같은 자리의 반등이 다시 깨진 비율 {HIST}. 종가가 {I['low']*0.97:,.0f} 아래로 가면 가짜 바닥. 참고 신호")
+    elif nw['fb'].startswith('chk10'):
+        ok=I['r']>=8
+        ev.append(f"📏 반등 10일째 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f} 대비 {I['r']:+.1f}% ({'+8% 넘김' if ok else '+8% 못 넘김'}). 과거 하락장 저점은 10일째 +8%를 넘긴 7번 중 2번, 못 넘긴 36번 중 25번이 120거래일 안에 다시 깨짐(−3% 기준). 다음 확인은 20일째 {I['low']*1.10:,.0f}(+10%)와 60일선. 참고 신호")
+    elif nw['fb'].startswith('chk20'):
+        ok=I['r']>=10;a6=I.get('m60') is not None and I['px']>I['m60']
+        ev.append(f"📏 반등 20일째 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f} 대비 {I['r']:+.1f}% ({'+10% 넘김' if ok else '+10% 못 넘김'}: 과거 넘긴 7번 중 0번, 못 넘긴 33번 중 24번이 120거래일 안에 다시 깨짐) · 60일선 {'위' if a6 else '아래'}(과거 위 19번 중 7번, 아래 21번 중 17번 깨짐). 다음 확인은 40일 안 120일선 위 마감. 참고 신호")
     else:
-        ev.append(f"🕳️ 가짜 바닥 확정 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f}보다 3% 넘게 내려감. 그 저점 뒤의 반등은 가짜로 끝남. 참고 신호")
+        ev.append(f"🕳️ 가짜 바닥 확정 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f}보다 3% 넘게 내려감({I.get('n','?')}거래일 만에). 그 저점 뒤의 반등은 가짜로 끝남{' (긴 데드캣)' if isinstance(I.get('n'),int) and I['n']>50 else ''}. 참고 신호")
 if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 꺾임 — 단기 급락 위험 신호가 객관 값과 인간지표 반영 값({round(nw['qt'])}, 인간지표 최근 3일 평균 {round(nw['hm'])}) 둘 다 기준선 70 위에서 내려오기 시작. 60일 최고가 −2% 이내(하락장 제외)에서 이 모양은 시나리오 기준 과거 11번 중 7번이 10거래일 안에 −5% 이상 하락(평소 13%). 지금 1년 최고가 대비 {nw['dd']}%. 떠도 며칠 더 오른 뒤 빠진 경우가 많음. 실제 기록으로는 검증 전인 참고 신호")
 up('st',55,dd>-5,'중기 하락 위험 신호 {v} — 55 넘음, 고점 경계 (가이드 50%)')
 up('st',65,dd>-5,'중기 하락 위험 신호 {v} — 기준선 65 넘음 (가이드 40%)')
