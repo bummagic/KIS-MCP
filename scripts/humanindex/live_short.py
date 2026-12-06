@@ -250,6 +250,16 @@ def main() -> None:
     last_date = d.index[-1].strftime("%Y-%m-%d")
     intraday = last_date == now.strftime("%Y-%m-%d") and now.weekday() < 5 and (9, 0) <= (now.hour, now.minute) < (15, 40)
     h = d.tail(120)
+    # 구간 판정용: 60일 최고가 대비, 추세 하락장(120일선 아래이고 120일선이 20거래일 전보다 낮음)
+    dd60 = None; beartr = False
+    try:
+        h60 = float(d.px.rolling(60, min_periods=20).max().iloc[-1])
+        dd60 = round((float(last.px) / h60 - 1) * 100, 1)
+        ma120 = d.px.rolling(120, min_periods=120).mean()
+        if len(ma120) >= 141 and ma120.iloc[-1] == ma120.iloc[-1] and ma120.iloc[-21] == ma120.iloc[-21]:
+            beartr = bool(float(last.px) < float(ma120.iloc[-1]) and float(ma120.iloc[-1]) < float(ma120.iloc[-21]))
+    except Exception as e:
+        print("zone failed:", type(e).__name__, str(e)[:120])
     ohlc = {}  # 계기판 그래프의 시가·고가·저가·종가 (최근 5거래일, 코스피 누락 시 KODEX 200 비율로 근사)
     try:
         ko = raw["^KS11"][["Open", "High", "Low", "Close"]]
@@ -275,6 +285,8 @@ def main() -> None:
         "px": round(float(last.px), 2),
         "gap": round(float(last.gap) * 100, 1),
         "dd": round(float(last.dd) * 100, 1),
+        "dd60": dd60,
+        "beartr": beartr,
         "r60": round(float(last.r60) * 100, 1),
         "lev_rel": int(round(float(last.lev_rel) * 100)),
         "lev_abs": int(round(float(last.lev_abs) * 100)),

@@ -33,7 +33,7 @@ def sig(v):
         turn=bool(last) and cur is not None and max(last)>=80 and cur<=max(last)-3 and cur>=65 and dd is not None and dd<=-10
     except Exception: pass
     # 꺾임: 객관 단기 급락 위험 값과 인간지표를 반영한 값이 둘 다 70 이상이면서
-    # 각자 최근 3일 최고에서 2점 이상 내려오기 시작한 날(첫날만). 최고가 −2% 이내, 인간지표 기록(REC)이 오늘 포함 3일 안에 있을 때만.
+    # 각자 최근 3일 최고에서 2점 이상 내려오기 시작한 날(첫날만). 60일 최고가 −2% 이내(120일선 아래이고 120일선이 내려가는 하락장은 제외), 인간지표 기록(REC)이 오늘 포함 3일 안에 있을 때만.
     # 반영 식은 계기판의 hMix(단기 하락 쪽)와 같다. 기록이 없는 날은 객관값 그대로.
     fold=False;qt=None;hm=None
     try:
@@ -54,7 +54,9 @@ def sig(v):
             v=f(i);pr=[f(i-1),f(i-2),f(i-3)]
             return v is not None and None not in pr and max(pr)>=70 and v>=70 and v<=max(pr)-2
         def ok(i): return h3(ds[i]) is not None and dn(qtat,i) and dn(mixed,i)
-        if REC and m>=9 and dd is not None and dd>-2:
+        d6=v.get('dd60')
+        zone=(d6>-2 and not v.get('beartr')) if isinstance(d6,(int,float)) else (dd is not None and dd>-2)
+        if REC and m>=9 and zone:
             hm=h3(ds[m-1]);qt=mixed(m-1)
             fold=bool(ok(m-1) and not ok(m-2))
     except Exception: pass
@@ -124,7 +126,7 @@ if nw.get('fb') and nw.get('fb')!=o.get('fb'):
         ev.append(f"🕳️ 반등 확인 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f} 뒤 +2% 이상 반등. 자리: {'깊음' if deep else '얕음'}(120일선 {I['g']:+.1f}%) · 투매 {'있음' if cap else '없음'}(최근 10일 신호 최고 {I['q10']:.0f}). 과거 같은 자리의 반등이 다시 깨진 비율 {HIST}. 종가가 {I['low']*0.97:,.0f} 아래로 가면 가짜 바닥. 참고 신호")
     else:
         ev.append(f"🕳️ 가짜 바닥 확정 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f}보다 3% 넘게 내려감. 그 저점 뒤의 반등은 가짜로 끝남. 참고 신호")
-if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 꺾임 — 단기 급락 위험 신호가 객관 값과 인간지표 반영 값({round(nw['qt'])}, 인간지표 최근 3일 평균 {round(nw['hm'])}) 둘 다 기준선 70 위에서 내려오기 시작. 최고가 −2% 이내에서 이 모양은 시나리오 기준 과거 8번 중 6번이 10거래일 안에 −5% 이상 하락(평소 10%). 지금 고점 대비 {nw['dd']}%. 떠도 며칠 더 오른 뒤 빠진 경우가 많음. 실제 기록으로는 검증 전인 참고 신호")
+if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 꺾임 — 단기 급락 위험 신호가 객관 값과 인간지표 반영 값({round(nw['qt'])}, 인간지표 최근 3일 평균 {round(nw['hm'])}) 둘 다 기준선 70 위에서 내려오기 시작. 60일 최고가 −2% 이내(하락장 제외)에서 이 모양은 시나리오 기준 과거 11번 중 7번이 10거래일 안에 −5% 이상 하락(평소 13%). 지금 1년 최고가 대비 {nw['dd']}%. 떠도 며칠 더 오른 뒤 빠진 경우가 많음. 실제 기록으로는 검증 전인 참고 신호")
 up('st',55,dd>-5,'중기 하락 위험 신호 {v} — 55 넘음, 고점 경계 (가이드 50%)')
 up('st',65,dd>-5,'중기 하락 위험 신호 {v} — 기준선 65 넘음 (가이드 40%)')
 up('lt',60,dd>-7,'장기 하락 위험 신호 {v} — 기준선 60 넘음 (가이드 30%)')
