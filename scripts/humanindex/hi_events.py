@@ -58,7 +58,49 @@ def sig(v):
             hm=h3(ds[m-1]);qt=mixed(m-1)
             fold=bool(ok(m-1) and not ok(m-2))
     except Exception: pass
-    return {'dd':dd,'q':q,'sb':p.get('sb'),'st':p.get('st'),'lb':p.get('lb'),'lt':p.get('lt'),'turn':turn,'fold':fold,'qt':qt,'hm':hm}
+    # 가짜 바닥 점검(종가 기준, 장 마감 뒤에만): 하락장에서 10일 최저 종가 뒤 3~10거래일 안에 저점을 안 깨고 +2% 반등하면 "반등 확인",
+    # 확인된 반등의 저점보다 3% 넘게 내려가면 "가짜 확정". 자리 구분: 120일선 대비 -8% 밖이면 깊음, 최근 10일 단기 상승 신호 최고 70 이상이면 투매 있음.
+    fb=None;fbi=None
+    try:
+        h=v.get('hist') or {}
+        if not v.get('intraday') and dd is not None and h.get('d') and h.get('px') and len(h['px'])>=60:
+            cc=ph['c'];ds=ph['d'];hm_={md:k for k,md in enumerate(h['d'])}
+            P=[];Q=[]
+            for k,dt_ in enumerate(ds):
+                hk=hm_.get(dt_[5:])
+                if hk is None: P.append(None);Q.append(None);continue
+                P.append(h['px'][hk])
+                lv,iv=(h.get('lev_rel') or [None]*len(h['d']))[hk],(h.get('inv_rel') or [None]*len(h['d']))[hk]
+                xs=[cc['kvol'][k],cc['crl'][k],None if None in (lv,iv) else min(lv,iv)]
+                if not ('2026-11-09'<=dt_<='2027-01-31'): xs.append(cc['frc'][k])
+                Q.append(None if any(x is None for x in xs) else sum(xs)/len(xs))
+            m=len(P);t=m-1
+            if P[t] is not None and None not in P[max(0,t-50):]:
+                ddk=lambda k:((1+dd/100)*P[k]/P[t]-1)*100
+                def conf(i):   # 저점 i의 반등 확인일(없으면 None), 그 전에 깨지면 None
+                    lo=P[i]
+                    if ddk(i)>-10 or i<9 or P[i]>min(P[i-9:i+1]): return None
+                    for k in range(i+1,min(i+11,m)):
+                        if P[k]<lo: return None
+                        if k>=i+3 and P[k]>=lo*1.02: return k
+                    return None
+                px120=h['px'][-120:];g=(P[t]/(sum(px120)/len(px120))-1)*100 if len(px120)>=100 else None
+                qs=[x for x in Q[max(0,t-9):t+1] if x is not None];q10=max(qs) if qs else None
+                i=t-10
+                best=None
+                for i in range(max(9,t-50),t-2):
+                    j=conf(i)
+                    if j is None: continue
+                    if best is None or i>best[0]: best=(i,j)
+                if best:
+                    i,j=best;lo=P[i]
+                    brk=[k for k in range(j+1,m) if P[k]<=lo*0.97]
+                    if j==t and g is not None and q10 is not None:
+                        fb='confirm:'+ds[i];fbi={'low':lo,'lowd':ds[i],'g':g,'q10':q10}
+                    elif brk and brk[0]==t:
+                        fb='fake:'+ds[i];fbi={'low':lo,'lowd':ds[i]}
+    except Exception: pass
+    return {'dd':dd,'q':q,'sb':p.get('sb'),'st':p.get('st'),'lb':p.get('lb'),'lt':p.get('lt'),'turn':turn,'fold':fold,'qt':qt,'hm':hm,'fb':fb,'fbi':fbi}
 o=sig(load(sys.argv[1]));nw=sig(load(sys.argv[2]))
 if not o or not nw: sys.exit(0)
 ev=[]
@@ -74,6 +116,14 @@ up('q',65,dd<=-10,'단기 상승 신호 {v} — 기준선 65 넘음 (주식 비�
 up('sb',70,dd<=-10,'중기 상승 신호 {v} — 기준선 70 넘음, 1차 분할매수 검토 구간 (가이드 75%)')
 if nw['turn'] and not o['turn']: ev.append('공포 정점 통과(2단계) — 중기 상승 신호가 80 이상 찍고 꺾임 (가이드 75%)')
 up('lb',65,dd<=-10,'장기 상승 전환 신호 {v} — 기준선 65 넘음 (가이드 75%)')
+if nw.get('fb') and nw.get('fb')!=o.get('fb'):
+    I=nw['fbi']
+    if nw['fb'].startswith('confirm'):
+        deep=I['g']<=-8;cap=I['q10']>=70
+        HIST={(False,False):'22번 중 11번(50%)',(False,True):'18번 중 5번(28%)',(True,False):'3번 중 2번',(True,True):'6번 중 0번'}[(deep,cap)]
+        ev.append(f"🕳️ 반등 확인 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f} 뒤 +2% 이상 반등. 자리: {'깊음' if deep else '얕음'}(120일선 {I['g']:+.1f}%) · 투매 {'있음' if cap else '없음'}(최근 10일 신호 최고 {I['q10']:.0f}). 과거 같은 자리의 반등이 다시 깨진 비율 {HIST}. 종가가 {I['low']*0.97:,.0f} 아래로 가면 가짜 바닥. 참고 신호")
+    else:
+        ev.append(f"🕳️ 가짜 바닥 확정 — {I['lowd'][5:].replace('-','/')} 저점 {I['low']:,.0f}보다 3% 넘게 내려감. 그 저점 뒤의 반등은 가짜로 끝남. 참고 신호")
 if nw.get('fold') and not o.get('fold'): ev.append(f"🔻 꺾임 — 단기 급락 위험 신호가 객관 값과 인간지표 반영 값({round(nw['qt'])}, 인간지표 최근 3일 평균 {round(nw['hm'])}) 둘 다 기준선 70 위에서 내려오기 시작. 최고가 −2% 이내에서 이 모양은 시나리오 기준 과거 8번 중 6번이 10거래일 안에 −5% 이상 하락(평소 10%). 지금 고점 대비 {nw['dd']}%. 떠도 며칠 더 오른 뒤 빠진 경우가 많음. 실제 기록으로는 검증 전인 참고 신호")
 up('st',55,dd>-5,'중기 하락 위험 신호 {v} — 55 넘음, 고점 경계 (가이드 50%)')
 up('st',65,dd>-5,'중기 하락 위험 신호 {v} — 기준선 65 넘음 (가이드 40%)')
