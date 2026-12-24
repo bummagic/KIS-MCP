@@ -53,10 +53,28 @@ def pct(v, w):
         out.append(round(100 * (sum(x < s[k] for x in win) + 0.5 * sum(x == s[k] for x in win)) / len(win)))
     return out
 
+def load_base(args):
+    """원자료: --base(계기판에 게시된 news.json, raw 포함) > out/news_daily.json > 저장소 seed."""
+    if args.base:
+        b = json.load(open(args.base, encoding='utf-8'))
+        if isinstance(b.get('raw'), dict) and all(k in b['raw'] for k in Q):
+            return {'d0': b['d0'], 'note': b['raw'].get('note', ''), **{k: b['raw'][k] for k in Q}}
+    if os.path.exists('out/news_daily.json'):
+        return json.load(open('out/news_daily.json', encoding='utf-8'))
+    here = os.path.dirname(os.path.abspath(__file__))
+    return json.load(open(os.path.join(here, 'news_daily_seed.json'), encoding='utf-8'))
+
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--base', help='게시된 news.json(raw 포함). 없으면 seed')
+    ap.add_argument('--counts', help='{"YYYY-MM-DD":{"crash":n,"rate":n}} — 직접 받은 건수(요청 안 함)')
+    ap.add_argument('--out', default='out/news.json')
+    args = ap.parse_args()
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     os.makedirs('out', exist_ok=True)
-    src = 'out/news_daily.json' if os.path.exists('out/news_daily.json') else 'scripts/humanindex/news_daily_seed.json'
-    H = json.load(open(src, encoding='utf-8'))
+    H = load_base(args)
+    given = json.load(open(args.counts, encoding='utf-8')) if args.counts else None
     d0 = dt.date.fromisoformat(H['d0'])
     cur = {k: list(H[k]) for k in Q}
     n = min(len(cur[k]) for k in Q)
@@ -69,7 +87,14 @@ def main():
     while d0 + dt.timedelta(days=n) <= last and added < MAXDAYS:
         d = d0 + dt.timedelta(days=n)
         got = {}
-        for k, q in Q.items():
+        if given is not None:
+            g = given.get(d.isoformat()) or {}
+            for k in Q:
+                v = g.get(k)
+                if not isinstance(v, int) or v < 0 or v > 35: break
+                got[k] = v
+        else:
+          for k, q in Q.items():
             c = count(s, q, d); time.sleep(GAP)
             if c is None: break
             got[k] = c
@@ -88,9 +113,10 @@ def main():
     asof = (d0 + dt.timedelta(days=n - 1)).isoformat()   # 마지막 자료 날짜
     news = {'d0': H['d0'], 'lag': 1, 'asof': asof,
             'src': '한국경제 검색 일별 건수: 증시 폭락(28일 합), 금리 급등(7일 합)의 최근 1년 중 위치. 전날까지 반영',
-            'c': pct(dc, 28), 'r': pct(dr, 7)}
-    json.dump(news, open('out/news.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print('added', added, 'days; asof', asof)
+            'c': pct(dc, 28), 'r': pct(dr, 7),
+            'raw': {'note': out['note'], **{k: out[k] for k in Q}}}
+    json.dump(news, open(args.out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print(json.dumps({'added': added, 'asof': asof, 'n': n}))
 
 if __name__ == '__main__':
     main()

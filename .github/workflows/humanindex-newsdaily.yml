@@ -1,9 +1,8 @@
 name: News count daily (Hankyung)
 
-# 인간지표 '기사 건수' 재료를 매일 갱신한다. 조회만 하며, 결과는 태그(humanindex-newsdaily)에만 올린다.
+# 인간지표 '기사 건수' 재료 갱신(수동 실행용). GitHub 서버는 한국경제 검색에서 403을 받아,
+# 매일 갱신은 Claude 예약작업(웹 조회 → news_daily.py --counts)이 맡는다. 조회만 하며, 결과는 태그(humanindex-newsdaily)에만 올린다.
 on:
-  schedule:
-    - cron: "40 22 * * *"   # 매일 07:40 KST (전날 기사까지)
   workflow_dispatch:
 
 permissions:
