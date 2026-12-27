@@ -583,7 +583,7 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
 
   server.tool(
     "get_fear_greed_cnn",
-    "CNN 공포·탐욕 지수 발표치(0~100)와 전일 마감·1주·1개월·1년 전 값을 조회한다. oanor 중계 API 사용, 1시간 캐시. 키(OANOR_KEY)가 없으면 오류를 돌려준다. 조회 전용.",
+    "CNN 공포·탐욕 지수 발표치(0~100)와 거래일, 전일 마감·1주·1개월·1년 전 값을 조회한다. 공개 피드(CNN 값을 1시간마다 수집, 키 불필요) 사용, 실패 시 oanor(OANOR_KEY). 10분 캐시. 조회 전용.",
     {},
     async () => {
       try {
