@@ -296,7 +296,7 @@ async function fetchMinuteChart(
         EXCD: market,
         SYMB: symbol,
         NMIN: "1", // 1분봉으로 받아 클라이언트 집계
-        PINC: pages === 1 ? "0" : "1", // 첫 페이지는 당일, 다음부터 전일 포함
+        PINC: "1", // 전일 포함 (당일만 받으면 현지 날짜가 바뀐 직후 다음 페이지가 막힘)
         NEXT: next,
         NREC: "120",
         FILL: "",
