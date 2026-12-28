@@ -182,6 +182,16 @@ const _YM: MarketAlias = {
   notes: "priceDecimals 미검증",
 };
 
+// 달러인덱스 선물 (ICE US, 분기물). KIS 응답이 이미 소수 가격(106.06)이라 보정 없음 (2026-12-28 DXH27 확인).
+const _DX: MarketAlias = {
+  category: "commodity-futures",
+  srsBase: "DX",
+  contractCadence: "quarterly",
+  displayName: "달러인덱스 선물 (ICE)",
+  unit: "pt",
+  priceDecimals: 0,
+};
+
 /**
  * Alias 테이블. 키는 정규화된(uppercase, trim) 형태로 사전 매핑.
  * 한국어 alias도 그대로 받기 위해 정규화 시 case는 변환하되 한글은 보존.
@@ -236,6 +246,11 @@ const ALIAS_TABLE: Record<string, MarketAlias> = {
   호주달러: _AUD_KRW,
   CADKRW: _CAD_KRW,
   캐나다달러: _CAD_KRW,
+
+  // ─── 달러인덱스 선물 ───
+  DX: _DX,
+  DXY: _DX,
+  달러인덱스: _DX,
 
   // ─── 미국 지수선물 ───
   NQ: _NQ,

@@ -34,6 +34,7 @@ import { getFx, getFxChart } from "../tools/fx.js";
 import { getCommodity, getCommodityChart } from "../tools/commodity.js";
 import { getDomesticFutures } from "../tools/domesticFutures.js";
 import { getDomesticFuturesChart } from "../tools/domesticFuturesChart.js";
+import { getInterestRates } from "../tools/interestRates.js";
 import { getBoardBrief } from "../tools/boardBrief.js";
 import { getFearGreedCalc, getFearGreedRaw } from "../tools/fearGreedCalc.js";
 import { getFearGreedCnn } from "../tools/fearGreedCnn.js";
@@ -631,6 +632,19 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
     async (args) => {
       try {
         return jsonContent(await getDomesticFutures(client, args));
+      } catch (err) {
+        return errorContent(err);
+      }
+    },
+  );
+
+  server.tool(
+    "get_interest_rates",
+    "금리 종합 (조회 전용). 해외: 미 국채 30년·10년(Y0202)·1년, 연방기금금리, 일본 10년 등 / 국내: 국고채 3년, 회사채 등. 금리(%)와 전일 대비(%p), 기준일.",
+    {},
+    async () => {
+      try {
+        return jsonContent(await getInterestRates(client));
       } catch (err) {
         return errorContent(err);
       }

@@ -251,6 +251,11 @@ export const KIS = {
     path: "/uapi/domestic-futureoption/v1/quotations/inquire-price",
     trIdReal: "FHMIF10000000",
   },
+  /** 금리 종합 (FHPST07020000). output1 해외금리(미 10년물 Y0202 등), output2 국내금리 */
+  compInterest: {
+    path: "/uapi/domestic-stock/v1/quotations/comp-interest",
+    trIdReal: "FHPST07020000",
+  },
   /** 선물옵션 분봉조회 (F 주간 / CM 야간). 야간은 자정 이후를 +24시간으로 표기 */
   domesticFuturesMinute: {
     path: "/uapi/domestic-futureoption/v1/quotations/inquire-time-fuopchartprice",
