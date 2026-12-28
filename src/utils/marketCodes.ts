@@ -154,6 +154,34 @@ const _PLATINUM: MarketAlias = {
   notes: "ffcode.mst 미검증 — 분기 만기물(H/M/U/Z) 자동 산출",
 };
 
+// 미국 지수선물 (CME E-mini, 분기물 H/M/U/Z). 정규장 밖(프리·애프터·야간)의 미국 지수 흐름 확인용.
+// 2026-12-28 실호출 확인: NQH27 raw 2813950 → 28139.50, ESH27 raw 747525 → 7475.25.
+const _NQ: MarketAlias = {
+  category: "commodity-futures",
+  srsBase: "NQ",
+  contractCadence: "quarterly",
+  displayName: "나스닥100 선물 (CME E-mini)",
+  unit: "pt",
+  priceDecimals: 2,
+};
+const _ES: MarketAlias = {
+  category: "commodity-futures",
+  srsBase: "ES",
+  contractCadence: "quarterly",
+  displayName: "S&P500 선물 (CME E-mini)",
+  unit: "pt",
+  priceDecimals: 2,
+};
+const _YM: MarketAlias = {
+  category: "commodity-futures",
+  srsBase: "YM",
+  contractCadence: "quarterly",
+  displayName: "다우 선물 (CBOT E-mini)",
+  unit: "pt",
+  priceDecimals: 0,
+  notes: "priceDecimals 미검증",
+};
+
 /**
  * Alias 테이블. 키는 정규화된(uppercase, trim) 형태로 사전 매핑.
  * 한국어 alias도 그대로 받기 위해 정규화 시 case는 변환하되 한글은 보존.
@@ -208,6 +236,16 @@ const ALIAS_TABLE: Record<string, MarketAlias> = {
   호주달러: _AUD_KRW,
   CADKRW: _CAD_KRW,
   캐나다달러: _CAD_KRW,
+
+  // ─── 미국 지수선물 ───
+  NQ: _NQ,
+  나스닥선물: _NQ,
+  NASDAQFUT: _NQ,
+  ES: _ES,
+  SP500FUT: _ES,
+  "S&P선물": _ES,
+  YM: _YM,
+  다우선물: _YM,
 
   // ─── 원자재 (선물) ───
   WTI: _WTI,

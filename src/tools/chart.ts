@@ -54,7 +54,12 @@ export interface GetChartInput {
   maxPoints?: number;
   /** 분봉 집계 단위. period=minute일 때만 유효. 기본 1. */
   intervalMinutes?: IntervalMinutes;
+  /** 시장: J=KRX(기본), NX=넥스트레이드, UN=통합(KRX+NXT, 08:00~20:00 분봉 포함) */
+  market?: DomesticMarket;
 }
+
+/** 국내 시세 시장 구분 (FID_COND_MRKT_DIV_CODE). */
+export type DomesticMarket = "J" | "NX" | "UN";
 
 export interface ChartPoint {
   /** day/week/month/year: "YYYY-MM-DD" / minute: "YYYY-MM-DD HH:MM:SS" */
@@ -90,6 +95,9 @@ const DAILY_PERIOD_CODE: Partial<Record<PeriodCode, string>> = {
 // ── KRX 정규장 시간 상수 ────────────────────────────────────────
 const MARKET_OPEN_HHMM = 900; // 09:00
 const MARKET_CLOSE_HHMM = 1530; // 15:30 (정규장 마감)
+// 넥스트레이드: 프리마켓 08:00~08:50, 메인 09:00~15:20, 애프터마켓 15:30~20:00
+const NXT_OPEN_HHMM = 800;
+const NXT_CLOSE_HHMM = 2000;
 const MAX_DAILY_PAGES = 20;
 const MAX_MINUTE_PAGES = 30;
 const MAX_MINUTE_RANGE_DAYS = 5;
@@ -134,9 +142,9 @@ export async function getChart(client: KisClient, input: GetChartInput): Promise
   const cap = Math.min(input.maxPoints ?? DEFAULT_MAX_POINTS, MAX_POINTS_CAP);
 
   if (input.period === "minute") {
-    return await fetchMinuteChart(client, symbol, range, cap, input.intervalMinutes ?? 1);
+    return await fetchMinuteChart(client, symbol, range, cap, input.intervalMinutes ?? 1, input.market ?? "J");
   }
-  return await fetchDailyChart(client, symbol, input.period, range, cap, input.adjusted ?? true);
+  return await fetchDailyChart(client, symbol, input.period, range, cap, input.adjusted ?? true, input.market ?? "J");
 }
 
 // ── 일봉/주봉/월봉/연봉 (FHKST03010100) ──────────────────────────
@@ -147,6 +155,7 @@ async function fetchDailyChart(
   range: { startDate: string; endDate: string },
   cap: number,
   adjusted: boolean,
+  market: DomesticMarket = "J",
 ): Promise<ChartResult> {
   const periodCode = DAILY_PERIOD_CODE[period]!;
   const startDateMs = parseYmd(range.startDate).getTime();
@@ -162,7 +171,7 @@ async function fetchDailyChart(
       path: KIS.stockDailyChart.path,
       trId: KIS.stockDailyChart.trIdReal,
       query: {
-        fid_cond_mrkt_div_code: "J",
+        fid_cond_mrkt_div_code: market,
         fid_input_iscd: symbol,
         fid_input_date_1: range.startDate,
         fid_input_date_2: cursor,
@@ -230,6 +239,7 @@ async function fetchMinuteChart(
   range: { startDate: string; endDate: string },
   cap: number,
   intervalMinutes: IntervalMinutes,
+  market: DomesticMarket = "J",
 ): Promise<ChartResult> {
   if (!VALID_INTERVALS.includes(intervalMinutes)) {
     throw new Error(
@@ -247,7 +257,8 @@ async function fetchMinuteChart(
 
   const startDateMs = parseYmd(range.startDate).getTime();
   let cursorDate = range.endDate;
-  let cursorHour = "153000"; // 정규장 마감 (역순 fetch 시작점)
+  // 역순 fetch 시작점: KRX 정규장 마감 15:30, 통합·NXT는 애프터마켓 마감 20:00
+  let cursorHour = market === "J" ? "153000" : "200000";
   let pages = 0;
   const minuteByKey = new Map<string, ChartPoint>();
   const notes: string[] = [];
@@ -258,7 +269,7 @@ async function fetchMinuteChart(
       path: KIS.stockMinuteChart.path,
       trId: KIS.stockMinuteChart.trIdReal,
       query: {
-        fid_cond_mrkt_div_code: "J",
+        fid_cond_mrkt_div_code: market,
         fid_input_iscd: symbol,
         fid_input_date_1: cursorDate,
         fid_input_hour_1: cursorHour,
@@ -273,7 +284,7 @@ async function fetchMinuteChart(
     let oldestKey: { ymd: string; hms: string } | null = null;
     let added = 0;
     for (const item of items) {
-      const point = minuteItemToPoint(item);
+      const point = minuteItemToPoint(item, market);
       if (!point) continue;
       const key = `${item.stck_bsop_date}_${item.stck_cntg_hour}`;
       if (minuteByKey.has(key)) continue;
@@ -293,7 +304,7 @@ async function fetchMinuteChart(
     if (added === 0) break; // 무한 루프 방지: 새 데이터 없음
 
     // 다음 페이지 커서: 가장 오래된 시각의 1분 전
-    const nextCursor = stepBackOneMinute(oldestKey.ymd, oldestKey.hms);
+    const nextCursor = stepBackOneMinute(oldestKey.ymd, oldestKey.hms, market);
     if (nextCursor.ymd === cursorDate && nextCursor.hms >= cursorHour) break;
     cursorDate = nextCursor.ymd;
     cursorHour = nextCursor.hms;
@@ -376,14 +387,14 @@ export function aggregateMinutes(points: ChartPoint[], interval: IntervalMinutes
   return result;
 }
 
-function stepBackOneMinute(ymd: string, hms: string): { ymd: string; hms: string } {
+function stepBackOneMinute(ymd: string, hms: string, market: DomesticMarket = "J"): { ymd: string; hms: string } {
   const hh = Number(hms.slice(0, 2));
   const mm = Number(hms.slice(2, 4));
   const ss = Number(hms.slice(4, 6));
   let totalMin = hh * 60 + mm - 1;
   if (totalMin < 0) {
     // 전날 정규장 마감으로 점프
-    return { ymd: previousBusinessDayYmd(ymd, false), hms: "153000" };
+    return { ymd: previousBusinessDayYmd(ymd, false), hms: market === "J" ? "153000" : "200000" };
   }
   const newHh = Math.floor(totalMin / 60);
   const newMm = totalMin % 60;
@@ -411,7 +422,7 @@ function dailyItemToPoint(item: KisChartItem): ChartPoint | null {
   };
 }
 
-function minuteItemToPoint(item: KisStockMinuteChartItem): ChartPoint | null {
+function minuteItemToPoint(item: KisStockMinuteChartItem, market: DomesticMarket = "J"): ChartPoint | null {
   if (!item.stck_bsop_date || !item.stck_cntg_hour) return null;
   const close = parseNum(item.stck_prpr);
   if (!Number.isFinite(close) || close === 0) return null;
@@ -419,7 +430,9 @@ function minuteItemToPoint(item: KisStockMinuteChartItem): ChartPoint | null {
   const h = item.stck_cntg_hour.padStart(6, "0");
   // 분봉 응답이 정규장 시간 외(VI/단일가)도 포함할 수 있음 — 정규장 시간 필터링
   const hhmm = Number(h.slice(0, 4));
-  if (hhmm < MARKET_OPEN_HHMM || hhmm > MARKET_CLOSE_HHMM) {
+  const open = market === "J" ? MARKET_OPEN_HHMM : NXT_OPEN_HHMM;
+  const close_ = market === "J" ? MARKET_CLOSE_HHMM : NXT_CLOSE_HHMM;
+  if (hhmm < open || hhmm > close_) {
     // 시간외 단일가는 분봉 분석 일관성을 깨므로 제외
     return null;
   }

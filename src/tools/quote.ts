@@ -18,10 +18,14 @@ export type InstrumentType = "stock" | "etf" | "auto";
 export interface GetQuoteInput {
   symbol: string;
   instrumentType?: InstrumentType;
+  /** 주식 시세 시장: J=KRX(기본), NX=넥스트레이드, UN=통합(KRX+NXT 최신 체결). ETF는 항상 KRX. */
+  market?: "J" | "NX" | "UN";
 }
 
 export interface QuoteResult {
   symbol: string;
+  /** 시세 기준 시장 (NX/UN일 때만 표시). UN은 KRX·넥스트레이드 중 최신 체결가. */
+  priceMarket?: "NX" | "UN";
   name?: string;
   /** 업종/카테고리 분류명. KIS inquire-price는 종목명을 직접 반환하지 않음. */
   sector: string;
@@ -107,13 +111,15 @@ export async function getQuote(client: KisClient, input: GetQuoteInput): Promise
   const stockRes = await client.get<KisStockPriceOutput>({
     path: KIS.stockPrice.path,
     trId: KIS.stockPrice.trIdReal,
-    query: { fid_cond_mrkt_div_code: "J", fid_input_iscd: symbol },
+    query: { fid_cond_mrkt_div_code: input.market ?? "J", fid_input_iscd: symbol },
   });
   const stockOutput: Partial<KisStockPriceOutput> = stockRes.output ?? {};
   if (requested === "auto" && isEtfMarket(stockOutput.rprs_mrkt_kor_name)) {
     return fetchEtfQuote(client, symbol);
   }
-  return mapStockOutput(symbol, stockOutput);
+  const q = mapStockOutput(symbol, stockOutput);
+  if (input.market && input.market !== "J") q.priceMarket = input.market;
+  return q;
 }
 
 async function fetchEtfQuote(client: KisClient, symbol: string): Promise<QuoteResult> {

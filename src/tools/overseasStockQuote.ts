@@ -29,7 +29,11 @@ export type OverseasMarket =
   | "SHS"
   | "SZS"
   | "HSX"
-  | "HNX";
+  | "HNX"
+  /** 미국 주간거래 (한국 낮 시간, 블루오션 ATS): 뉴욕/나스닥/아멕스 */
+  | "BAY"
+  | "BAQ"
+  | "BAA";
 
 const VALID_MARKETS: OverseasMarket[] = [
   "NAS",
@@ -41,6 +45,9 @@ const VALID_MARKETS: OverseasMarket[] = [
   "SZS",
   "HSX",
   "HNX",
+  "BAY",
+  "BAQ",
+  "BAA",
 ];
 
 export interface GetOverseasStockQuoteInput {

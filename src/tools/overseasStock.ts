@@ -47,9 +47,13 @@ export type OverseasMarket =
   | "SHS"
   | "SZS"
   | "HSX"
-  | "HNX";
+  | "HNX"
+  /** 미국 주간거래 (한국 낮 시간, 블루오션 ATS): 뉴욕/나스닥/아멕스 */
+  | "BAY"
+  | "BAQ"
+  | "BAA";
 
-const VALID_MARKETS: OverseasMarket[] = ["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX"];
+const VALID_MARKETS: OverseasMarket[] = ["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX", "BAY", "BAQ", "BAA"];
 const VALID_INTERVALS: IntervalMinutes[] = [1, 3, 5, 10, 15, 30, 60];
 const MAX_DAILY_PAGES = 10;
 const MAX_MINUTE_PAGES = 30;
@@ -102,7 +106,8 @@ function defaultRange(period: OverseasPeriod): { startDate: string; endDate: str
   let startDate = endDate;
   switch (period) {
     case "minute":
-      // 분봉은 당일만
+      // 현지 날짜는 한국보다 하루 늦으므로 직전 영업일부터 받아 최근 세션(프리·정규·애프터·주간)을 모두 포함
+      startDate = previousBusinessDayYmd(endDate, false);
       break;
     case "day":
       startDate = shiftBusinessMonthsYmd(endDate, -6);

@@ -162,6 +162,10 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
         .enum(["stock", "etf", "auto"])
         .optional()
         .describe("기본 'auto' — stock 응답의 rprs_mrkt_kor_name 검사 후 ETF면 etfPrice 재호출"),
+      market: z
+        .enum(["J", "NX", "UN"])
+        .optional()
+        .describe("주식 시세 시장. J=KRX 정규장(기본), NX=넥스트레이드, UN=통합(넥스트레이드 프리 08:00~08:50·애프터 15:30~20:00 포함 최신 체결가). ETF는 항상 KRX"),
     },
     async (args) => {
       try {
@@ -258,6 +262,10 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
         ])
         .optional()
         .describe("분봉 집계 단위 (기본 1). period=minute일 때만 유효"),
+      market: z
+        .enum(["J", "NX", "UN"])
+        .optional()
+        .describe("J=KRX(기본, 분봉 09:00~15:30), NX=넥스트레이드, UN=통합(분봉 08:00~20:00, 프리·애프터마켓 포함)"),
     },
     async (args) => {
       try {
@@ -743,15 +751,15 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
   server.tool(
     "get_overseas_stock_quote",
     [
-      "해외 개별주식 현재가 스냅샷 (NAS/NYS/AMS/TSE/HKS/SHS/SZS/HSX/HNX 거래소).",
+      "해외 개별주식 현재가 스냅샷 (NAS/NYS/AMS/TSE/HKS/SHS/SZS/HSX/HNX 거래소, 미국 주간거래 BAQ/BAY/BAA).",
       "복수종목 시세조회(HHDFS76220000) 단일 종목 모드 사용 — OHLC + 52주 고저 + 시가총액 + 상장주식수 + 통화 + 원환산가 모두 포함.",
       "한국어 종목명, 거래소명, 국가명도 함께 반환.",
       "사용 예: market='NAS', symbol='TSLA' / market='TSE', symbol='7203' (도요타).",
     ].join(" "),
     {
       market: z
-        .enum(["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX"])
-        .describe("거래소 코드"),
+        .enum(["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX", "BAQ", "BAY", "BAA"])
+        .describe("거래소 코드. BAQ/BAY/BAA = 미국 나스닥/뉴욕/아멕스 주간거래(한국 낮 시간)"),
       symbol: z.string().min(1).max(16).describe("종목코드 (예: TSLA, AAPL, 7203)"),
     },
     async (args) => {
@@ -796,8 +804,8 @@ function registerTools(server: McpServer, client: KisClient, kv: KVNamespace, en
     ].join(" "),
     {
       market: z
-        .enum(["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX"])
-        .describe("거래소 코드"),
+        .enum(["NAS", "NYS", "AMS", "TSE", "HKS", "SHS", "SZS", "HSX", "HNX", "BAQ", "BAY", "BAA"])
+        .describe("거래소 코드. BAQ/BAY/BAA = 미국 나스닥/뉴욕/아멕스 주간거래(한국 낮 시간)"),
       symbol: z.string().min(1).max(16).describe("종목코드 (예: TSLA, AAPL, 7203)"),
       period: z.enum(["day", "week", "month", "minute"]).describe("봉 단위"),
       startDate: z.string().regex(/^\d{8}$/).optional().describe("YYYYMMDD"),
