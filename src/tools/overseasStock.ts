@@ -166,7 +166,9 @@ export async function getOverseasStockChart(
         `분봉은 최대 ${MAX_MINUTE_RANGE_DAYS} 영업일까지만 조회 가능합니다 (요청: ${days}일). period=day로 조회하세요.`,
       );
     }
-    return await fetchMinuteChart(client, input.market, symbol, range, cap, interval);
+    // 날짜를 지정하지 않으면 데이터가 있는 최근 현지 날짜 2개(예: 직전 거래일의 프리·정규·애프터 + 진행 중인 주간거래)를 담는다
+    const keepDays = input.startDate ? undefined : 2;
+    return await fetchMinuteChart(client, input.market, symbol, range, cap, interval, keepDays);
   }
 
   return await fetchDailyChart(client, input.market, symbol, period, range, cap, input.adjusted ?? true);
@@ -276,8 +278,10 @@ async function fetchMinuteChart(
   range: { startDate: string; endDate: string },
   cap: number,
   interval: IntervalMinutes,
+  keepDays?: number,
 ): Promise<OverseasStockChartResult> {
-  const startDateMs = parseYmd(range.startDate).getTime();
+  const startDateMs = keepDays ? 0 : parseYmd(range.startDate).getTime();
+  const daysSeen = new Set<string>();
   let pages = 0;
   let next = "";
   let keyb = "";
@@ -321,6 +325,7 @@ async function fetchMinuteChart(
       const key = `${it.xymd}_${it.xhms}`;
       if (minuteByKey.has(key)) continue;
       minuteByKey.set(key, point);
+      daysSeen.add(it.xymd);
       added++;
       if (
         !oldest ||
@@ -331,6 +336,7 @@ async function fetchMinuteChart(
       }
     }
     if (!oldest || added === 0) break;
+    if (keepDays && daysSeen.size > keepDays) break;
     if (parseYmd(oldest.ymd).getTime() < startDateMs) break;
     if (meta.next !== "1") break;
 
@@ -350,8 +356,9 @@ async function fetchMinuteChart(
     );
   }
 
+  const keepFrom = keepDays ? [...daysSeen].sort().slice(-keepDays)[0] ?? range.startDate : range.startDate;
   const oneMin = Array.from(minuteByKey.values())
-    .filter((p) => p.date.slice(0, 10).replace(/-/g, "") >= range.startDate)
+    .filter((p) => p.date.slice(0, 10).replace(/-/g, "") >= keepFrom)
     .sort((a, b) => a.date.localeCompare(b.date));
   const aggregated = interval > 1 ? aggregateMinutes(oneMin, interval) : oneMin;
   const downsampled = downsample(aggregated, cap);
@@ -365,6 +372,7 @@ async function fetchMinuteChart(
     endDate: range.endDate,
     priceDecimals,
     rsym,
+    ...(keepDays ? { startDate: keepFrom } : {}),
     rawCount: aggregated.length,
     downsampledTo: downsampled.length < aggregated.length ? downsampled.length : undefined,
     points: downsampled,
